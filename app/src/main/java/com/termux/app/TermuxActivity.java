@@ -598,6 +598,7 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
 
     private void setAiQuickBarViews() {
         applyAiChipStyle(findViewById(R.id.ai_bar_hub), "#00E676", "#00E676");
+        applyAiChipStyle(findViewById(R.id.ai_bar_lab), "#1A2942", "#FFB300");
         applyAiChipStyle(findViewById(R.id.ai_bar_download), "#1A2942", "#00D4FF");
         applyAiChipStyle(findViewById(R.id.ai_bar_chat), "#1A2942", "#A78BFA");
         applyAiChipStyle(findViewById(R.id.ai_bar_commands), "#1A2942", "#334155");
@@ -606,6 +607,9 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
 
         View hubBtn = findViewById(R.id.ai_bar_hub);
         if (hubBtn != null) hubBtn.setOnClickListener(v -> openAiHub(TermuxAiHubActivity.TAB_PRESETS, null));
+
+        View labBtn = findViewById(R.id.ai_bar_lab);
+        if (labBtn != null) labBtn.setOnClickListener(v -> openAiHub(TermuxAiHubActivity.TAB_LAB, null));
 
         View dlBtn = findViewById(R.id.ai_bar_download);
         if (dlBtn != null) dlBtn.setOnClickListener(v -> openAiHub(TermuxAiHubActivity.TAB_DOWNLOAD, null));

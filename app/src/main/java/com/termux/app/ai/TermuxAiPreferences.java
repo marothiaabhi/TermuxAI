@@ -27,6 +27,8 @@ public final class TermuxAiPreferences {
     private static final String KEY_CONFIRM_DANGER = "confirm_danger";
     private static final String KEY_AUTO_INSTALL_DL = "auto_install_dl";
     private static final String KEY_CUSTOM_MACROS = "custom_macros_json";
+    private static final String KEY_ACTIVITY_LOG = "activity_log_json";
+    private static final int MAX_ACTIVITY_LOG = 50;
 
     public static final String MODE_AUTO = "auto";
     public static final String MODE_OFFLINE = "offline";
@@ -204,5 +206,51 @@ public final class TermuxAiPreferences {
             }
         }
         saveCustomMacros(list);
+    }
+
+    public List<TermuxAiModels.ActivityLogEntry> getActivityLog() {
+        List<TermuxAiModels.ActivityLogEntry> list = new ArrayList<>();
+        String json = mPrefs.getString(KEY_ACTIVITY_LOG, null);
+        if (json == null || json.trim().isEmpty()) return list;
+        try {
+            JSONArray arr = new JSONArray(json);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                list.add(new TermuxAiModels.ActivityLogEntry(
+                    o.optLong("ts", System.currentTimeMillis()),
+                    o.optString("title", "Command"),
+                    o.optString("cmd", "")
+                ));
+            }
+        } catch (Exception ignored) {}
+        return list;
+    }
+
+    public void recordActivity(String title, String command) {
+        if (command == null || command.trim().isEmpty()) return;
+        List<TermuxAiModels.ActivityLogEntry> list = getActivityLog();
+        list.add(0, new TermuxAiModels.ActivityLogEntry(
+            System.currentTimeMillis(),
+            (title == null || title.trim().isEmpty()) ? "Run Command" : title.trim(),
+            command.trim()
+        ));
+        while (list.size() > MAX_ACTIVITY_LOG) {
+            list.remove(list.size() - 1);
+        }
+        try {
+            JSONArray arr = new JSONArray();
+            for (TermuxAiModels.ActivityLogEntry e : list) {
+                JSONObject o = new JSONObject();
+                o.put("ts", e.timestampMs);
+                o.put("title", e.title);
+                o.put("cmd", e.command);
+                arr.put(o);
+            }
+            mPrefs.edit().putString(KEY_ACTIVITY_LOG, arr.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    public void clearActivityLog() {
+        mPrefs.edit().remove(KEY_ACTIVITY_LOG).apply();
     }
 }

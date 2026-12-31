@@ -88,4 +88,55 @@ public final class TermuxAiModels {
             this.sourceTag = sourceTag;
         }
     }
+
+    public static class LabService {
+        public final String id;
+        public final String name;
+        public final String portLabel;
+        public final String description;
+        public final String accentHex;
+        public final String startCmd;
+        public final String stopCmd;
+        public final String statusCmd;
+
+        public LabService(String id, String name, String portLabel, String description,
+                          String accentHex, String startCmd, String stopCmd, String statusCmd) {
+            this.id = id;
+            this.name = name;
+            this.portLabel = portLabel;
+            this.description = description;
+            this.accentHex = accentHex;
+            this.startCmd = startCmd;
+            this.stopCmd = stopCmd;
+            this.statusCmd = statusCmd;
+        }
+    }
+
+    public static class DistroEntry {
+        public final String id;
+        public final String name;
+        public final String sizeHint;
+        public final String description;
+        public final String accentHex;
+
+        public DistroEntry(String id, String name, String sizeHint, String description, String accentHex) {
+            this.id = id;
+            this.name = name;
+            this.sizeHint = sizeHint;
+            this.description = description;
+            this.accentHex = accentHex;
+        }
+    }
+
+    public static class ActivityLogEntry {
+        public final long timestampMs;
+        public final String title;
+        public final String command;
+
+        public ActivityLogEntry(long timestampMs, String title, String command) {
+            this.timestampMs = timestampMs;
+            this.title = title;
+            this.command = command;
+        }
+    }
 }

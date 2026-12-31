@@ -143,4 +143,39 @@ public class TermuxAiEngineTest {
         assertFalse(TermuxAiEngine.isDangerousCommand("pkg update -y && pkg install python"));
         assertFalse(TermuxAiEngine.isDangerousCommand("rm -f /sdcard/Download/TermuxAI/*.part"));
     }
+
+    @Test
+    public void testLabServicesAndDistros() {
+        List<TermuxAiModels.LabService> svcs = TermuxAiData.getLabServices();
+        assertTrue("Expected at least 7 lab services", svcs.size() >= 7);
+        for (TermuxAiModels.LabService s : svcs) {
+            assertFalse("Empty service id", s.id.trim().isEmpty());
+            assertFalse("Empty startCmd for " + s.id, s.startCmd.trim().isEmpty());
+            assertFalse("Empty stopCmd for " + s.id, s.stopCmd.trim().isEmpty());
+            assertFalse("Empty statusCmd for " + s.id, s.statusCmd.trim().isEmpty());
+            assertTrue("Invalid accent hex: " + s.accentHex, s.accentHex.matches("^#[0-9A-Fa-f]{6}$"));
+        }
+
+        List<TermuxAiModels.DistroEntry> distros = TermuxAiData.getDistros();
+        assertTrue("Expected at least 5 distros", distros.size() >= 5);
+        for (TermuxAiModels.DistroEntry d : distros) {
+            assertTrue(TermuxAiData.buildDistroInstallCmd(d.id).contains("proot-distro install"));
+            assertTrue(TermuxAiData.buildDistroLoginCmd(d.id).contains("proot-distro login"));
+            assertTrue(TermuxAiData.buildDistroRemoveCmd(d.id).contains("proot-distro remove"));
+        }
+    }
+
+    @Test
+    public void testVmAutoTuning() {
+        // Realme 15T 8GB RAM (8192 MB) / 8 cores (2x A76 + 6x A55)
+        assertEquals(2048, TermuxAiData.computeSafeQemuRamMb(8192));
+        assertEquals(2, TermuxAiData.computeSafeQemuSmp(8));
+        // Realme 15T 12GB RAM should cap safely at 2048 MB for TCG stability
+        assertEquals(2048, TermuxAiData.computeSafeQemuRamMb(12288));
+        // 4GB phone -> 1024 MB safe QEMU RAM
+        assertEquals(1024, TermuxAiData.computeSafeQemuRamMb(4096));
+        // Low-RAM fallback -> 768 MB minimum
+        assertEquals(768, TermuxAiData.computeSafeQemuRamMb(2048));
+        assertEquals(1, TermuxAiData.computeSafeQemuSmp(2));
+    }
 }

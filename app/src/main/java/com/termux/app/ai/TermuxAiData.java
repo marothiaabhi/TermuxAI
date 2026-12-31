@@ -1,6 +1,8 @@
 package com.termux.app.ai;
 
 import com.termux.app.ai.TermuxAiModels.CommandEntry;
+import com.termux.app.ai.TermuxAiModels.DistroEntry;
+import com.termux.app.ai.TermuxAiModels.LabService;
 import com.termux.app.ai.TermuxAiModels.Preset;
 
 import java.util.ArrayList;
@@ -10,6 +12,7 @@ import java.util.Locale;
 
 /**
  * Curated One-Tap Termux automation presets, A-Z command library,
+ * Kalidroid-style Lab Services & PRoot Linux Distros,
  * and universal internet downloader command builder.
  */
 public final class TermuxAiData {
@@ -29,7 +32,7 @@ public final class TermuxAiData {
     private TermuxAiData() {}
 
     public static List<String> getPresetCategories() {
-        return Arrays.asList("All", "Setup", "Download", "Coding", "Network", "Servers", "Media", "AI & Fun");
+        return Arrays.asList("All", "Linux Lab", "Setup", "Download", "Coding", "Network", "Servers", "Media", "AI & Fun");
     }
 
     public static List<String> getCommandCategories() {
@@ -38,6 +41,64 @@ public final class TermuxAiData {
 
     public static List<Preset> getPresets() {
         List<Preset> list = new ArrayList<>();
+
+        // --- LINUX LAB (Kalidroid-Style Workstation Features) ---
+        list.add(new Preset(
+            "lab_proot_setup",
+            "🐧 Install PRoot Linux Distro Manager",
+            "Bina root ke full Ubuntu / Debian / Alpine / Fedora / Arch Linux run karne ke liye proot-distro install karo.",
+            "Linux Lab", "LAB", "#00E676",
+            "pkg update -y && pkg install -y proot-distro && proot-distro list && echo '=== PRoot Distro Manager Ready! ==='"
+        ));
+        list.add(new Preset(
+            "lab_xfce_vnc",
+            "🖥️ Install XFCE4 GUI Desktop (VNC)",
+            "Termux me poora graphical Linux desktop (XFCE4 + TigerVNC + Terminal) 1 tap me install karo.",
+            "Linux Lab", "GUI", "#00D4FF",
+            "pkg update -y && pkg install -y x11-repo && pkg install -y xfce4 xfce4-terminal tigervnc && mkdir -p ~/.vnc && printf '#!/bin/sh\nxrdb $HOME/.Xresources 2>/dev/null\nstartxfce4 &\n' > ~/.vnc/xstartup && chmod +x ~/.vnc/xstartup && echo '=== Run vncserver :1 (connect 127.0.0.1:5901) ==='"
+        ));
+        list.add(new Preset(
+            "lab_vnc_start",
+            "▶️ Start VNC GUI Desktop (:5901)",
+            "Graphical XFCE4 desktop server 127.0.0.1:5901 par start karo (AVNC / VNC Viewer se connect karo).",
+            "Linux Lab", "LIVE", "#00E676",
+            "(command -v vncserver >/dev/null || (pkg install -y x11-repo && pkg install -y tigervnc xfce4)) && vncserver -kill :1 2>/dev/null; vncserver :1 -geometry 1280x720 -depth 24 && echo '=== VNC Ready: 127.0.0.1:5901 ==='"
+        ));
+        list.add(new Preset(
+            "lab_vnc_stop",
+            "⏹️ Stop VNC GUI Desktop",
+            "Background VNC desktop server safely band karo aur RAM free karo.",
+            "Linux Lab", "STOP", "#FF6B6B",
+            "vncserver -kill :1 2>/dev/null && echo 'VNC stopped.' || echo 'VNC was not running.'"
+        ));
+        list.add(new Preset(
+            "lab_databases",
+            "🗄️ Install PostgreSQL + Redis + SQLite",
+            "Backend apps aur local Linux lab ke liye full database stack setup karo.",
+            "Linux Lab", "DB", "#A78BFA",
+            "pkg update -y && pkg install -y postgresql redis sqlite && psql --version && redis-server --version"
+        ));
+        list.add(new Preset(
+            "lab_qemu",
+            "⚙️ Install QEMU Virtual Machine Tools",
+            "Lightweight headless VMs aur ARM64/x86_64 disk images test karne ke liye QEMU install karo.",
+            "Linux Lab", "VM", "#FFB300",
+            "pkg update -y && pkg install -y qemu-utils qemu-system-x86-64-headless qemu-system-aarch64-headless && qemu-img --version | head -n 1"
+        ));
+        list.add(new Preset(
+            "lab_netstack",
+            "📊 Netstack & Listening Ports Check",
+            "Active TCP/UDP ports, sockets, routes, DNS aur local interfaces ka live diagnostic dekho.",
+            "Linux Lab", "DIAG", "#00D4FF",
+            "echo '=== LISTENING PORTS ==='; (ss -tuln 2>/dev/null || netstat -tuln 2>/dev/null || cat /proc/net/tcp); echo '=== ROUTES ==='; (ip route 2>/dev/null || route -n 2>/dev/null || true); echo '=== PUBLIC IP ==='; curl -s https://ifconfig.me; echo ''"
+        ));
+        list.add(new Preset(
+            "lab_backup",
+            "💾 Backup Termux Home Workspace",
+            "Apne saare projects, scripts aur config files ko /sdcard/Download/TermuxAI me .tar.gz backup karo.",
+            "Linux Lab", "SAVE", "#00E676",
+            "mkdir -p /sdcard/Download/TermuxAI && FILE=\"/sdcard/Download/TermuxAI/termux-backup-$(date +%Y%m%d-%H%M).tar.gz\" && tar -czf \"$FILE\" --exclude='./storage' -C ~ . && ls -lh \"$FILE\" && echo '=== Backup Saved! ==='"
+        ));
 
         // --- SETUP ---
         list.add(new Preset(
@@ -597,5 +658,134 @@ public final class TermuxAiData {
 
         sb.append(" && echo '=== Download Complete! Saved in ").append(dir.replace("'", "")).append(" ==='");
         return sb.toString();
+    }
+
+    /**
+     * Kalidroid-style toggleable background services (Start / Stop / Status).
+     */
+    public static List<LabService> getLabServices() {
+        List<LabService> list = new ArrayList<>();
+        list.add(new LabService(
+            "svc_ssh",
+            "SSH Server (sshd)",
+            "Port 8022",
+            "Laptop/PC se secure remote shell access ke liye",
+            "#00E676",
+            "(command -v sshd >/dev/null || pkg install -y openssh) && whoami && echo 'Tip: first time run passwd' && sshd && echo 'SSH running on port 8022!'",
+            "pkill sshd && echo 'SSH stopped.' || echo 'SSH not running.'",
+            "pgrep -a sshd && echo 'STATUS: RUNNING (port 8022)' || echo 'STATUS: STOPPED'"
+        ));
+        list.add(new LabService(
+            "svc_http",
+            "Python HTTP Server",
+            "Port 8080",
+            "/sdcard/Download folder Wi-Fi/localhost par serve karo",
+            "#00D4FF",
+            "(command -v python >/dev/null || pkg install -y python) && pkill -f 'http.server 8080' 2>/dev/null; cd /sdcard/Download && nohup python -m http.server 8080 > ~/http8080.log 2>&1 & echo 'Started! Open http://127.0.0.1:8080'",
+            "pkill -f 'http.server 8080' && echo 'HTTP server stopped.' || echo 'HTTP server not running.'",
+            "pgrep -af 'http.server 8080' && echo 'STATUS: RUNNING' || echo 'STATUS: STOPPED'"
+        ));
+        list.add(new LabService(
+            "svc_nginx",
+            "Nginx Web Server",
+            "Port 8080",
+            "High-performance HTTP web server & reverse proxy",
+            "#38BDF8",
+            "(command -v nginx >/dev/null || pkg install -y nginx) && nginx && echo 'Nginx started! http://127.0.0.1:8080'",
+            "nginx -s stop 2>/dev/null || pkill nginx && echo 'Nginx stopped.' || echo 'Nginx not running.'",
+            "pgrep -a nginx && echo 'STATUS: RUNNING' || echo 'STATUS: STOPPED'"
+        ));
+        list.add(new LabService(
+            "svc_php",
+            "PHP Dev Server",
+            "Port 8000",
+            "~/www folder par local PHP backend server",
+            "#A78BFA",
+            "(command -v php >/dev/null || pkg install -y php) && mkdir -p ~/www && pkill -f 'php -S 0.0.0.0:8000' 2>/dev/null; nohup php -S 0.0.0.0:8000 -t ~/www > ~/php8000.log 2>&1 & echo 'PHP server live: http://127.0.0.1:8000'",
+            "pkill -f 'php -S 0.0.0.0:8000' && echo 'PHP server stopped.' || echo 'PHP server not running.'",
+            "pgrep -af 'php -S 0.0.0.0:8000' && echo 'STATUS: RUNNING' || echo 'STATUS: STOPPED'"
+        ));
+        list.add(new LabService(
+            "svc_postgres",
+            "PostgreSQL Database",
+            "Port 5432",
+            "Persistent relational SQL database service",
+            "#00E676",
+            "(command -v postgres >/dev/null || pkg install -y postgresql) && ([ -d ~/pgdata ] || initdb ~/pgdata) && pg_ctl -D ~/pgdata -l ~/pgdata/postgres.log start && echo 'PostgreSQL started on 5432!'",
+            "pg_ctl -D ~/pgdata stop 2>/dev/null && echo 'PostgreSQL stopped.' || echo 'PostgreSQL not running.'",
+            "pg_ctl -D ~/pgdata status 2>/dev/null || echo 'STATUS: STOPPED'"
+        ));
+        list.add(new LabService(
+            "svc_redis",
+            "Redis Cache Server",
+            "Port 6379",
+            "Fast in-memory key-value database & queue",
+            "#FFB300",
+            "(command -v redis-server >/dev/null || pkg install -y redis) && redis-server --daemonize yes && echo 'Redis started on 6379!'",
+            "redis-cli shutdown 2>/dev/null || pkill redis-server && echo 'Redis stopped.' || echo 'Redis not running.'",
+            "pgrep -a redis-server && redis-cli ping || echo 'STATUS: STOPPED'"
+        ));
+        list.add(new LabService(
+            "svc_vnc",
+            "XFCE4 VNC Desktop",
+            "Port 5901",
+            "Full Linux graphical desktop (AVNC / VNC Viewer)",
+            "#A78BFA",
+            "(command -v vncserver >/dev/null || (pkg install -y x11-repo && pkg install -y tigervnc xfce4 xfce4-terminal)) && vncserver -kill :1 2>/dev/null; vncserver :1 -geometry 1280x720 -depth 24 && echo 'VNC Desktop ready at 127.0.0.1:5901'",
+            "vncserver -kill :1 2>/dev/null && echo 'VNC stopped.' || echo 'VNC not running.'",
+            "vncserver -list 2>/dev/null || echo 'STATUS: STOPPED'"
+        ));
+        list.add(new LabService(
+            "svc_tunnel",
+            "Cloudflared Tunnel",
+            "HTTPS",
+            "Local port 8080 ko temporary public HTTPS URL par share karo",
+            "#00D4FF",
+            "(command -v cloudflared >/dev/null || pkg install -y cloudflared) && echo 'Starting HTTPS tunnel for :8080 (Ctrl+C to stop)...' && cloudflared tunnel --url http://127.0.0.1:8080",
+            "pkill cloudflared && echo 'Tunnel stopped.' || echo 'Tunnel not running.'",
+            "pgrep -a cloudflared && echo 'STATUS: RUNNING' || echo 'STATUS: STOPPED'"
+        ));
+        return list;
+    }
+
+    /**
+     * Rootless persistent Linux distributions powered by Termux proot-distro.
+     */
+    public static List<DistroEntry> getDistros() {
+        List<DistroEntry> list = new ArrayList<>();
+        list.add(new DistroEntry("ubuntu", "Ubuntu 24.04 LTS", "~30 MB", "Most popular developer & AI Linux distro with full apt repo", "#FF7043"));
+        list.add(new DistroEntry("debian", "Debian 12 Bookworm", "~28 MB", "Rock-solid lightweight stable Linux server environment", "#E91E63"));
+        list.add(new DistroEntry("alpine", "Alpine Linux", "~5 MB", "Ultra-lightweight musl container distro — instant boot", "#00D4FF"));
+        list.add(new DistroEntry("fedora", "Fedora Linux", "~45 MB", "Modern RPM-based developer workstation with dnf", "#38BDF8"));
+        list.add(new DistroEntry("archlinux", "Arch Linux", "~90 MB", "Rolling release distro with pacman for power users", "#A78BFA"));
+        return list;
+    }
+
+    public static String buildDistroInstallCmd(String distroId) {
+        String id = shellQuote(distroId);
+        return "(command -v proot-distro >/dev/null || (pkg update -y && pkg install -y proot-distro)) && proot-distro install " + id + " && echo '=== Installed " + distroId + "! Tap Login to enter. ==='";
+    }
+
+    public static String buildDistroLoginCmd(String distroId) {
+        String id = shellQuote(distroId);
+        return "(command -v proot-distro >/dev/null || pkg install -y proot-distro) && proot-distro login " + id;
+    }
+
+    public static String buildDistroRemoveCmd(String distroId) {
+        String id = shellQuote(distroId);
+        return "proot-distro remove " + id;
+    }
+
+    public static int computeSafeQemuRamMb(long totalRamMb) {
+        if (totalRamMb <= 0) return 1024;
+        long quarter = totalRamMb / 4;
+        if (quarter < 768) return 768;
+        if (quarter > 2048) return 2048;
+        return (int) ((quarter / 256) * 256);
+    }
+
+    public static int computeSafeQemuSmp(int cpuCores) {
+        if (cpuCores <= 2) return 1;
+        return 2; // Best for big.LITTLE ARM64 SoCs (e.g. Dimensity 6400 Max: 2x A76 + 6x A55)
     }
 }

@@ -1,14 +1,27 @@
 package com.termux.app.ai;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.hardware.usb.UsbDevice;
+import android.hardware.usb.UsbManager;
+import android.net.Uri;
+import android.os.BatteryManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.StatFs;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -28,25 +41,40 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.termux.BuildConfig;
 import com.termux.app.TermuxActivity;
+import com.termux.app.ai.TermuxAiModels.ActivityLogEntry;
 import com.termux.app.ai.TermuxAiModels.AiCommandSuggestion;
 import com.termux.app.ai.TermuxAiModels.ChatMessage;
 import com.termux.app.ai.TermuxAiModels.CommandEntry;
 import com.termux.app.ai.TermuxAiModels.CustomMacro;
+import com.termux.app.ai.TermuxAiModels.DistroEntry;
+import com.termux.app.ai.TermuxAiModels.LabService;
 import com.termux.app.ai.TermuxAiModels.Preset;
 
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * Full-screen dark-terminal Termux AI Hub featuring:
- * - Tab 0: One-Tap Auto Scripts
- * - Tab 1: Universal Internet Downloader
- * - Tab 2: AI Terminal Assistant (Offline Hindi/English + Optional Gemini/OpenAI)
- * - Tab 3: A-Z Searchable Termux Command Library
- * - Tab 4: Custom Macros & AI Settings
+ * Full-screen dark-terminal Termux AI Hub v2.0 (Kalidroid-Style Linux Lab Edition):
+ * - Tab 0: One-Tap Auto Scripts (49+ presets)
+ * - Tab 1: Lab Control Center (VM Engine for Android 16/Realme, Device Telemetry, USB OTG, Services, PRoot Distros, XFCE4, Backup)
+ * - Tab 2: Universal Internet Downloader
+ * - Tab 3: AI Terminal Assistant (Offline Hindi/English + Optional Gemini/OpenAI)
+ * - Tab 4: A-Z Searchable Termux Command Library (109 commands)
+ * - Tab 5: Custom Macros, Activity Log, Update Checker & AI Settings
  */
 public class TermuxAiHubActivity extends Activity {
 
@@ -54,10 +82,11 @@ public class TermuxAiHubActivity extends Activity {
     public static final String EXTRA_PREFILL_PROMPT = "extra_prefill_prompt";
 
     public static final int TAB_PRESETS = 0;
-    public static final int TAB_DOWNLOAD = 1;
-    public static final int TAB_AI = 2;
-    public static final int TAB_COMMANDS = 3;
-    public static final int TAB_CUSTOM = 4;
+    public static final int TAB_LAB = 1;
+    public static final int TAB_DOWNLOAD = 2;
+    public static final int TAB_AI = 3;
+    public static final int TAB_COMMANDS = 4;
+    public static final int TAB_CUSTOM = 5;
 
     // Color Palette — Obsidian Cyberpunk Terminal
     private static final int COL_BG = Color.parseColor("#0A0E17");
@@ -242,8 +271,8 @@ public class TermuxAiHubActivity extends Activity {
         nav.setBackgroundColor(COL_SURFACE);
         nav.setPadding(dp(4), dp(6), dp(4), dp(8));
 
-        String[] icons = {"⚡", "📥", "🤖", "📚", "⭐"};
-        String[] labels = {"One-Tap", "Download", "AI Chat", "Commands", "Custom"};
+        String[] icons = {"⚡", "🖥️", "📥", "🤖", "📚", "⭐"};
+        String[] labels = {"Hub", "Lab", "DL", "AI", "Cmds", "More"};
 
         mNavButtons.clear();
         for (int i = 0; i < icons.length; i++) {
@@ -252,19 +281,19 @@ public class TermuxAiHubActivity extends Activity {
             item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(dp(2), 0, dp(2), 0);
+            lp.setMargins(dp(1), 0, dp(1), 0);
             item.setLayoutParams(lp);
-            item.setPadding(dp(4), dp(6), dp(4), dp(6));
+            item.setPadding(dp(2), dp(6), dp(2), dp(6));
 
             TextView icon = new TextView(this);
             icon.setText(icons[i]);
-            icon.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            icon.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
             icon.setGravity(Gravity.CENTER);
             item.addView(icon);
 
             TextView lbl = new TextView(this);
             lbl.setText(labels[i]);
-            lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+            lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
             lbl.setTypeface(Typeface.DEFAULT_BOLD);
             lbl.setGravity(Gravity.CENTER);
             item.addView(lbl);
@@ -292,8 +321,13 @@ public class TermuxAiHubActivity extends Activity {
         switch (tab) {
             case TAB_PRESETS:
                 mHeaderTitle.setText("⚡ One-Tap Hub");
-                mHeaderSubtitle.setText("Tap karo — Termux commands auto-run hongi");
+                mHeaderSubtitle.setText("49+ auto-run scripts — Tap & watch live");
                 mContentContainer.addView(buildPresetsTab());
+                break;
+            case TAB_LAB:
+                mHeaderTitle.setText("🖥️ Linux Lab & VM");
+                mHeaderSubtitle.setText("Android 16 VM Engine, Distros, Services & USB");
+                mContentContainer.addView(buildLabTab());
                 break;
             case TAB_DOWNLOAD:
                 mHeaderTitle.setText("📥 Downloader");
@@ -311,8 +345,8 @@ public class TermuxAiHubActivity extends Activity {
                 mContentContainer.addView(buildCommandsTab());
                 break;
             case TAB_CUSTOM:
-                mHeaderTitle.setText("⭐ Custom & Settings");
-                mHeaderSubtitle.setText("Apne 1-tap scripts & Live AI API key");
+                mHeaderTitle.setText("⭐ More & Settings");
+                mHeaderSubtitle.setText("Macros, Activity Log, Updates & Live AI Key");
                 mContentContainer.addView(buildCustomAndSettingsTab());
                 break;
         }
@@ -463,7 +497,590 @@ public class TermuxAiHubActivity extends Activity {
         return card;
     }
 
-    // ==================== TAB 1: UNIVERSAL DOWNLOADER ====================
+    // ==================== TAB 1: LINUX LAB & VM ENGINE (KALIDROID-STYLE) ====================
+    private View buildLabTab() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(12), dp(10), dp(12), dp(28));
+        sv.addView(body);
+
+        // 1) Device Readiness & Live Telemetry
+        body.addView(buildDeviceTelemetryCard());
+
+        // 2) Android 16 / Realme VM Engine Optimizer
+        body.addView(buildVmEngineCard());
+
+        // 3) Background Services Control Center
+        TextView svcTitle = spacedLabel("🔌 Background Services Control Center");
+        svcTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        svcTitle.setPadding(dp(2), dp(14), 0, dp(6));
+        body.addView(svcTitle);
+        for (LabService s : TermuxAiData.getLabServices()) {
+            body.addView(buildServiceCard(s));
+        }
+
+        // 4) PRoot Linux Distro Manager (No-Root, Fast ARM64)
+        TextView dTitle = spacedLabel("🐧 PRoot Linux Distros (No-Root, Fast ARM64)");
+        dTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        dTitle.setPadding(dp(2), dp(12), 0, dp(6));
+        body.addView(dTitle);
+        for (DistroEntry d : TermuxAiData.getDistros()) {
+            body.addView(buildDistroCard(d));
+        }
+
+        // 5) USB OTG Inspector
+        body.addView(buildUsbInspectorCard());
+
+        // 6) Diagnostics & Workspace Backup
+        TextView diagTitle = spacedLabel("🩺 Diagnostics & Workspace Backup");
+        diagTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        diagTitle.setPadding(dp(2), dp(14), 0, dp(6));
+        body.addView(diagTitle);
+
+        addQuickUtilityCard(body,
+            "📊 Netstack & Listening Ports",
+            "Active TCP/UDP ports, routes, aur public IP inspect karo",
+            "echo '=== LISTENING PORTS ==='; (ss -tuln 2>/dev/null || netstat -tuln 2>/dev/null || cat /proc/net/tcp); echo '=== PUBLIC IP ==='; curl -s https://ifconfig.me; echo ''",
+            COL_CYAN);
+
+        LinearLayout hdrCard = new LinearLayout(this);
+        hdrCard.setOrientation(LinearLayout.HORIZONTAL);
+        hdrCard.setGravity(Gravity.CENTER_VERTICAL);
+        hdrCard.setBackground(roundRect(COL_CARD, COL_CARD_BORDER, 12, 1));
+        hdrCard.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams hLp = matchWrap();
+        hLp.setMargins(0, 0, 0, dp(8));
+        hdrCard.setLayoutParams(hLp);
+        LinearLayout hTxt = new LinearLayout(this);
+        hTxt.setOrientation(LinearLayout.VERTICAL);
+        hTxt.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView ht = new TextView(this);
+        ht.setText("🔎 HTTP Header Inspector");
+        ht.setTextColor(COL_TEXT);
+        ht.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        ht.setTypeface(Typeface.DEFAULT_BOLD);
+        hTxt.addView(ht);
+        TextView hd = new TextView(this);
+        hd.setText("Kisi website URL ke response headers & status check karo");
+        hd.setTextColor(COL_SUBTEXT);
+        hd.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        hTxt.addView(hd);
+        hdrCard.addView(hTxt);
+        Button hBtn = createActionButton("Check", COL_PURPLE, Color.parseColor("#0B0615"));
+        hBtn.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)));
+        hBtn.setPadding(dp(12), 0, dp(12), 0);
+        hBtn.setOnClickListener(v -> showHttpHeaderDialog());
+        hdrCard.addView(hBtn);
+        body.addView(hdrCard);
+
+        addQuickUtilityCard(body,
+            "💾 Backup Termux Home (.tar.gz)",
+            "Saare projects aur scripts /sdcard/Download/TermuxAI me backup karo",
+            "mkdir -p /sdcard/Download/TermuxAI && FILE=\"/sdcard/Download/TermuxAI/termux-backup-$(date +%Y%m%d-%H%M).tar.gz\" && tar -czf \"$FILE\" --exclude='./storage' -C ~ . && ls -lh \"$FILE\"",
+            COL_GREEN);
+        addQuickUtilityCard(body,
+            "📦 List Saved Backups",
+            "Pehle save kiye gaye Termux backups ki list dekho",
+            "ls -lh /sdcard/Download/TermuxAI/termux-backup-*.tar.gz 2>/dev/null || echo 'No backups found yet.'",
+            COL_AMBER);
+
+        return sv;
+    }
+
+    private View buildDeviceTelemetryCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(roundRect(COL_CARD, COL_CYAN, 14, 1));
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.setMargins(0, 0, 0, dp(10));
+        card.setLayoutParams(lp);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = new TextView(this);
+        title.setText("📱 Device Readiness (Live)");
+        title.setTextColor(COL_TEXT);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(title);
+
+        Button refresh = createActionButton("↻ Refresh", COL_SURFACE, COL_CYAN);
+        refresh.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
+        refresh.setPadding(dp(10), 0, dp(10), 0);
+        refresh.setOnClickListener(v -> switchTab(TAB_LAB));
+        top.addView(refresh);
+        card.addView(top);
+
+        String abi = (Build.SUPPORTED_ABIS != null && Build.SUPPORTED_ABIS.length > 0) ? Build.SUPPORTED_ABIS[0] : "unknown";
+        int cores = Runtime.getRuntime().availableProcessors();
+        long[] mem = getMemoryMb();
+        long[] disk = getStorageGb();
+        int battery = getBatteryPercent();
+
+        String info = String.format(Locale.US,
+            "Device  : %s %s\n" +
+            "Android : %s (API %d)  |  ABI: %s\n" +
+            "CPU     : %d cores\n" +
+            "RAM     : %d MB free / %d MB total\n" +
+            "Storage : %.1f GB free / %.1f GB total\n" +
+            "Battery : %d%%",
+            Build.MANUFACTURER.toUpperCase(Locale.ROOT), Build.MODEL,
+            Build.VERSION.RELEASE, Build.VERSION.SDK_INT, abi,
+            cores,
+            mem[0], mem[1],
+            disk[0] / 1024.0, disk[1] / 1024.0,
+            battery);
+
+        TextView mono = new TextView(this);
+        mono.setText(info);
+        mono.setTypeface(Typeface.MONOSPACE);
+        mono.setTextColor(COL_GREEN);
+        mono.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f);
+        mono.setBackground(roundRect(COL_CODE_BG, COL_CARD_BORDER, 8, 1));
+        mono.setPadding(dp(10), dp(8), dp(10), dp(8));
+        LinearLayout.LayoutParams mLp = matchWrap();
+        mLp.setMargins(0, dp(8), 0, 0);
+        mono.setLayoutParams(mLp);
+        card.addView(mono);
+
+        return card;
+    }
+
+    private View buildVmEngineCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(roundRect(COL_CARD, COL_AMBER, 14, 1));
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.setMargins(0, 0, 0, dp(6));
+        card.setLayoutParams(lp);
+
+        TextView title = new TextView(this);
+        title.setText("⚙️ VM Engine & Android 16 / Realme Optimizer");
+        title.setTextColor(COL_TEXT);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(title);
+
+        boolean isAndroid14Plus = Build.VERSION.SDK_INT >= 34;
+        boolean isRealmeLike = Build.MANUFACTURER.toLowerCase(Locale.ROOT).contains("realme")
+            || Build.MANUFACTURER.toLowerCase(Locale.ROOT).contains("oppo")
+            || Build.MANUFACTURER.toLowerCase(Locale.ROOT).contains("oneplus");
+
+        long[] mem = getMemoryMb();
+        int cores = Runtime.getRuntime().availableProcessors();
+        int safeRamMb = TermuxAiData.computeSafeQemuRamMb(mem[1]);
+        int safeSmp = TermuxAiData.computeSafeQemuSmp(cores);
+
+        StringBuilder note = new StringBuilder();
+        note.append("Auto-Tuned Profile: QEMU -smp ").append(safeSmp)
+            .append(" -m ").append(safeRamMb).append("M -accel tcg,thread=multi\n");
+        if (isAndroid14Plus) {
+            note.append("• Android ").append(Build.VERSION.RELEASE)
+                .append(" detected: PRoot/VM crash (signal 9) rokne ke liye Developer Options me \"Disable child process restrictions\" ON karein!\n");
+        }
+        if (isRealmeLike) {
+            note.append("• Realme / ColorOS detected: Battery optimization \"Allow background activity / Unrestricted\" karein aur Recents me app LOCK karein.\n");
+        }
+        note.append("• Dimensity / Stock Android par KVM/AVF aksar closed hota hai — fastest zero-crash experience ke liye PRoot-Distro (Native ARM64) use karein!");
+
+        TextView desc = new TextView(this);
+        desc.setText(note.toString());
+        desc.setTextColor(COL_SUBTEXT);
+        desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        desc.setPadding(0, dp(5), 0, dp(10));
+        card.addView(desc);
+
+        // Row 1: Android Settings fixes
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        Button devBtn = createActionButton("🛠️ Developer Options", COL_AMBER, Color.parseColor("#0A0A0A"));
+        devBtn.setLayoutParams(new LinearLayout.LayoutParams(0, dp(36), 1f));
+        devBtn.setOnClickListener(v -> openAndroidSettings(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, "Developer Options"));
+        row1.addView(devBtn);
+
+        View sp1 = new View(this);
+        sp1.setLayoutParams(new LinearLayout.LayoutParams(dp(6), 1));
+        row1.addView(sp1);
+
+        Button batBtn = createActionButton("🔋 Battery / App Info", COL_SURFACE, COL_CYAN);
+        batBtn.setLayoutParams(new LinearLayout.LayoutParams(0, dp(36), 1f));
+        batBtn.setOnClickListener(v -> openAppBatterySettings());
+        row1.addView(batBtn);
+        card.addView(row1);
+
+        // Row 2: VM Checks & Safe Mode
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        row2.setPadding(0, dp(6), 0, 0);
+
+        Button checkBtn = createActionButton("🧪 VM Diagnostic", COL_GREEN, Color.parseColor("#06100A"));
+        checkBtn.setLayoutParams(new LinearLayout.LayoutParams(0, dp(36), 1f));
+        checkBtn.setOnClickListener(v -> confirmAndExecute("VM Diagnostic", buildVmDiagnosticCmd(safeRamMb, safeSmp), true));
+        row2.addView(checkBtn);
+
+        View sp2 = new View(this);
+        sp2.setLayoutParams(new LinearLayout.LayoutParams(dp(6), 1));
+        row2.addView(sp2);
+
+        Button safeProotBtn = createActionButton("🛡️ PRoot Safe Mode", COL_PURPLE, Color.parseColor("#0B0615"));
+        safeProotBtn.setLayoutParams(new LinearLayout.LayoutParams(0, dp(36), 1f));
+        safeProotBtn.setOnClickListener(v -> confirmAndExecute("PRoot Safe Mode",
+            "(command -v proot-distro >/dev/null || pkg install -y proot-distro) && echo 'Using PROOT_NO_SECCOMP=1 safe mode for Android 16...' && PROOT_NO_SECCOMP=1 proot-distro login ubuntu", true));
+        row2.addView(safeProotBtn);
+        card.addView(row2);
+
+        // Row 3: Wake lock + QEMU Setup + Boot ISO
+        LinearLayout row3 = new LinearLayout(this);
+        row3.setOrientation(LinearLayout.HORIZONTAL);
+        row3.setPadding(0, dp(6), 0, 0);
+
+        Button wakeBtn = createActionButton("🔒 Wake Lock", COL_SURFACE, COL_TEXT);
+        wakeBtn.setLayoutParams(new LinearLayout.LayoutParams(0, dp(35), 1f));
+        wakeBtn.setOnClickListener(v -> confirmAndExecute("Wake Lock", "termux-wake-lock && echo 'Wake lock ON — CPU will stay awake!'", true));
+        row3.addView(wakeBtn);
+
+        View sp3 = new View(this);
+        sp3.setLayoutParams(new LinearLayout.LayoutParams(dp(6), 1));
+        row3.addView(sp3);
+
+        Button qemuBtn = createActionButton("⚙️ Install QEMU", COL_SURFACE, COL_AMBER);
+        qemuBtn.setLayoutParams(new LinearLayout.LayoutParams(0, dp(35), 1f));
+        qemuBtn.setOnClickListener(v -> confirmAndExecute("Install QEMU",
+            "pkg update -y && pkg install -y qemu-utils qemu-system-aarch64-headless qemu-system-x86-64-headless && mkdir -p ~/vms && qemu-img --version | head -n 1", true));
+        row3.addView(qemuBtn);
+
+        View sp4 = new View(this);
+        sp4.setLayoutParams(new LinearLayout.LayoutParams(dp(6), 1));
+        row3.addView(sp4);
+
+        Button isoBtn = createActionButton("💿 Boot ISO", COL_SURFACE, COL_CYAN);
+        isoBtn.setLayoutParams(new LinearLayout.LayoutParams(0, dp(35), 1f));
+        isoBtn.setOnClickListener(v -> showQemuBootDialog(safeRamMb, safeSmp));
+        row3.addView(isoBtn);
+        card.addView(row3);
+
+        return card;
+    }
+
+    private String buildVmDiagnosticCmd(int safeRamMb, int safeSmp) {
+        return "echo '=== ANDROID & KERNEL ==='; uname -a; getprop ro.build.version.release; getprop ro.product.model; " +
+            "echo '=== KVM CHECK ==='; ([ -c /dev/kvm ] && ls -l /dev/kvm || echo 'NO /dev/kvm (normal on stock Android — use PRoot or QEMU TCG)'); " +
+            "echo '=== ENGINE STATUS ==='; (command -v proot-distro >/dev/null && echo 'proot-distro: INSTALLED' || echo 'proot-distro: NOT INSTALLED'); " +
+            "(command -v qemu-system-aarch64 >/dev/null && qemu-system-aarch64 --version | head -n 1 || echo 'QEMU: NOT INSTALLED'); " +
+            "echo '=== RAM & STORAGE ==='; free -h 2>/dev/null || cat /proc/meminfo | head -n 3; df -h $HOME; " +
+            "echo '=== RECOMMENDED QEMU CMD ==='; " +
+            "echo 'qemu-system-aarch64 -machine virt -cpu cortex-a57 -smp " + safeSmp + " -m " + safeRamMb + "M -accel tcg,thread=multi,tb-size=256 -nographic -hda ~/vms/disk.qcow2'";
+    }
+
+    private void showQemuBootDialog(int safeRamMb, int safeSmp) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(12), dp(18), dp(4));
+
+        EditText pathIn = new EditText(this);
+        pathIn.setHint("/sdcard/Download/linux.iso ya ~/vms/disk.qcow2");
+        pathIn.setText("/sdcard/Download/");
+        form.addView(pathIn);
+
+        TextView hint = new TextView(this);
+        hint.setText("Auto-tuned for this phone: " + safeSmp + " vCPUs, " + safeRamMb + " MB RAM, multi-threaded TCG (no KVM crash!).");
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        hint.setPadding(0, dp(8), 0, 0);
+        form.addView(hint);
+
+        new AlertDialog.Builder(this)
+            .setTitle("💿 Boot Optimized ARM64 VM (QEMU)")
+            .setView(form)
+            .setPositiveButton("▶ Launch VM", (d, w) -> {
+                String path = pathIn.getText().toString().trim();
+                if (path.isEmpty()) {
+                    toast("ISO ya qcow2 path do!");
+                    return;
+                }
+                String qPath = TermuxAiData.shellQuote(path);
+                String cmd = "(command -v qemu-system-aarch64 >/dev/null || pkg install -y qemu-utils qemu-system-aarch64-headless) && " +
+                    "mkdir -p ~/vms && ([ -f ~/vms/disk.qcow2 ] || qemu-img create -f qcow2 ~/vms/disk.qcow2 8G) && " +
+                    "qemu-system-aarch64 -machine virt -cpu cortex-a57 -smp " + safeSmp + " -m " + safeRamMb +
+                    "M -accel tcg,thread=multi,tb-size=256 -nographic -drive file=~/vms/disk.qcow2,if=virtio -cdrom " + qPath + " -boot d";
+                confirmAndExecute("QEMU VM Boot", cmd, true);
+            })
+            .setNeutralButton("Create 8G Disk", (d, w) ->
+                confirmAndExecute("Create QCOW2 Disk",
+                    "(command -v qemu-img >/dev/null || pkg install -y qemu-utils) && mkdir -p ~/vms && qemu-img create -f qcow2 ~/vms/disk.qcow2 8G && ls -lh ~/vms/disk.qcow2", true))
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private View buildServiceCard(LabService s) {
+        int accent;
+        try { accent = Color.parseColor(s.accentHex); } catch (Exception e) { accent = COL_GREEN; }
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(roundRect(COL_CARD, COL_CARD_BORDER, 12, 1));
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.setMargins(0, 0, 0, dp(8));
+        card.setLayoutParams(lp);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = new TextView(this);
+        t.setText(s.name);
+        t.setTextColor(COL_TEXT);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(t);
+
+        TextView port = new TextView(this);
+        port.setText(s.portLabel);
+        port.setTextColor(accent);
+        port.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        port.setTypeface(Typeface.DEFAULT_BOLD);
+        port.setPadding(dp(7), dp(2), dp(7), dp(2));
+        port.setBackground(roundRect(COL_CODE_BG, accent, 8, 1));
+        top.addView(port);
+        card.addView(top);
+
+        TextView d = new TextView(this);
+        d.setText(s.description);
+        d.setTextColor(COL_SUBTEXT);
+        d.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f);
+        d.setPadding(0, dp(2), 0, dp(7));
+        card.addView(d);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button startBtn = createActionButton("▶ Start", accent, Color.parseColor("#06100A"));
+        startBtn.setLayoutParams(new LinearLayout.LayoutParams(0, dp(33), 1f));
+        startBtn.setOnClickListener(v -> confirmAndExecute("Start " + s.name, s.startCmd, true));
+        row.addView(startBtn);
+
+        View sp1 = new View(this);
+        sp1.setLayoutParams(new LinearLayout.LayoutParams(dp(6), 1));
+        row.addView(sp1);
+
+        Button stopBtn = createActionButton("■ Stop", COL_SURFACE, COL_RED);
+        stopBtn.setLayoutParams(new LinearLayout.LayoutParams(0, dp(33), 1f));
+        stopBtn.setOnClickListener(v -> confirmAndExecute("Stop " + s.name, s.stopCmd, true));
+        row.addView(stopBtn);
+
+        View sp2 = new View(this);
+        sp2.setLayoutParams(new LinearLayout.LayoutParams(dp(6), 1));
+        row.addView(sp2);
+
+        Button statusBtn = createActionButton("● Status", COL_SURFACE, COL_CYAN);
+        statusBtn.setLayoutParams(new LinearLayout.LayoutParams(0, dp(33), 1f));
+        statusBtn.setOnClickListener(v -> confirmAndExecute("Status " + s.name, s.statusCmd, true));
+        row.addView(statusBtn);
+
+        card.addView(row);
+        return card;
+    }
+
+    private View buildDistroCard(DistroEntry d) {
+        int accent;
+        try { accent = Color.parseColor(d.accentHex); } catch (Exception e) { accent = COL_CYAN; }
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(roundRect(COL_CARD, COL_CARD_BORDER, 12, 1));
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.setMargins(0, 0, 0, dp(8));
+        card.setLayoutParams(lp);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = new TextView(this);
+        t.setText("🐧 " + d.name);
+        t.setTextColor(COL_TEXT);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(t);
+
+        TextView sz = new TextView(this);
+        sz.setText(d.sizeHint);
+        sz.setTextColor(accent);
+        sz.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        top.addView(sz);
+        card.addView(top);
+
+        TextView desc = new TextView(this);
+        desc.setText(d.description);
+        desc.setTextColor(COL_SUBTEXT);
+        desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f);
+        desc.setPadding(0, dp(2), 0, dp(7));
+        card.addView(desc);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button inst = createActionButton("⬇ Install", accent, Color.parseColor("#06100A"));
+        inst.setLayoutParams(new LinearLayout.LayoutParams(0, dp(33), 1f));
+        inst.setOnClickListener(v -> confirmAndExecute("Install " + d.name, TermuxAiData.buildDistroInstallCmd(d.id), true));
+        row.addView(inst);
+
+        View sp1 = new View(this);
+        sp1.setLayoutParams(new LinearLayout.LayoutParams(dp(6), 1));
+        row.addView(sp1);
+
+        Button login = createActionButton("▶ Login", COL_GREEN, Color.parseColor("#06100A"));
+        login.setLayoutParams(new LinearLayout.LayoutParams(0, dp(33), 1f));
+        login.setOnClickListener(v -> confirmAndExecute("Login " + d.name, TermuxAiData.buildDistroLoginCmd(d.id), true));
+        row.addView(login);
+
+        View sp2 = new View(this);
+        sp2.setLayoutParams(new LinearLayout.LayoutParams(dp(6), 1));
+        row.addView(sp2);
+
+        Button rm = createActionButton("🗑", COL_SURFACE, COL_RED);
+        rm.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(33)));
+        rm.setOnClickListener(v -> new AlertDialog.Builder(this)
+            .setTitle("Remove " + d.name + "?")
+            .setMessage("Yeh distro rootfs aur uska data delete ho jayega.")
+            .setPositiveButton("Remove", (dg, w) -> executeInTermuxWithLog("Remove " + d.name, TermuxAiData.buildDistroRemoveCmd(d.id), true))
+            .setNegativeButton("Cancel", null)
+            .show());
+        row.addView(rm);
+
+        card.addView(row);
+        return card;
+    }
+
+    private View buildUsbInspectorCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(roundRect(COL_CARD, COL_CARD_BORDER, 12, 1));
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.setMargins(0, dp(8), 0, dp(4));
+        card.setLayoutParams(lp);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = new TextView(this);
+        t.setText("🔌 USB OTG Device Inspector");
+        t.setTextColor(COL_TEXT);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(t);
+
+        Button ref = createActionButton("↻ Scan", COL_SURFACE, COL_CYAN);
+        ref.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
+        ref.setPadding(dp(10), 0, dp(10), 0);
+        ref.setOnClickListener(v -> switchTab(TAB_LAB));
+        top.addView(ref);
+        card.addView(top);
+
+        StringBuilder sb = new StringBuilder();
+        try {
+            UsbManager um = (UsbManager) getSystemService(Context.USB_SERVICE);
+            HashMap<String, UsbDevice> devices = um != null ? um.getDeviceList() : null;
+            if (devices == null || devices.isEmpty()) {
+                sb.append("No USB OTG device detected. External storage / adapter plug karke Scan dabao.");
+            } else {
+                for (UsbDevice dev : devices.values()) {
+                    sb.append(String.format(Locale.US, "• %s (VID:%04X PID:%04X)\n",
+                        dev.getProductName() != null ? dev.getProductName() : dev.getDeviceName(),
+                        dev.getVendorId(), dev.getProductId()));
+                }
+            }
+        } catch (Exception e) {
+            sb.append("USB status unavailable on this device.");
+        }
+
+        TextView out = new TextView(this);
+        out.setText(sb.toString().trim());
+        out.setTextColor(COL_SUBTEXT);
+        out.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        out.setPadding(0, dp(6), 0, 0);
+        card.addView(out);
+        return card;
+    }
+
+    private void showHttpHeaderDialog() {
+        EditText in = new EditText(this);
+        in.setHint("https://example.com");
+        in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        new AlertDialog.Builder(this)
+            .setTitle("HTTP Header Inspector")
+            .setView(in)
+            .setPositiveButton("Inspect", (d, w) -> {
+                String url = in.getText().toString().trim();
+                if (url.isEmpty()) return;
+                if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://" + url;
+                confirmAndExecute("HTTP Headers", "curl -sIL " + TermuxAiData.shellQuote(url), true);
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private void openAndroidSettings(String action, String label) {
+        try {
+            startActivity(new Intent(action));
+        } catch (Exception e) {
+            toast(label + " open nahi ho saka — phone Settings se manually kholo");
+        }
+    }
+
+    private void openAppBatterySettings() {
+        try {
+            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            i.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        } catch (Exception e) {
+            openAndroidSettings(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, "Battery Settings");
+        }
+    }
+
+    private long[] getMemoryMb() {
+        try {
+            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+            if (am != null) {
+                am.getMemoryInfo(mi);
+                return new long[]{mi.availMem / (1024 * 1024), mi.totalMem / (1024 * 1024)};
+            }
+        } catch (Exception ignored) {}
+        return new long[]{0, 0};
+    }
+
+    private long[] getStorageGb() {
+        try {
+            StatFs sf = new StatFs(Environment.getDataDirectory().getPath());
+            long availMb = (sf.getAvailableBlocksLong() * sf.getBlockSizeLong()) / (1024 * 1024);
+            long totalMb = (sf.getBlockCountLong() * sf.getBlockSizeLong()) / (1024 * 1024);
+            return new long[]{availMb, totalMb};
+        } catch (Exception ignored) {}
+        return new long[]{0, 0};
+    }
+
+    private int getBatteryPercent() {
+        try {
+            Intent bi = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (bi != null) {
+                int level = bi.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+                int scale = bi.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+                if (level >= 0 && scale > 0) return (level * 100) / scale;
+            }
+        } catch (Exception ignored) {}
+        return -1;
+    }
+
+    // ==================== TAB 2: UNIVERSAL DOWNLOADER ====================
     private View buildDownloaderTab() {
         ScrollView sv = new ScrollView(this);
         LinearLayout body = new LinearLayout(this);
@@ -1161,7 +1778,159 @@ public class TermuxAiHubActivity extends Activity {
         sCard.addView(saveBtn);
 
         body.addView(sCard);
+
+        // --- App Update Checker card (Kalidroid-style) ---
+        LinearLayout updCard = new LinearLayout(this);
+        updCard.setOrientation(LinearLayout.HORIZONTAL);
+        updCard.setGravity(Gravity.CENTER_VERTICAL);
+        updCard.setBackground(roundRect(COL_CARD, COL_CYAN, 14, 1));
+        updCard.setPadding(dp(14), dp(12), dp(14), dp(12));
+        LinearLayout.LayoutParams uLp = matchWrap();
+        uLp.setMargins(0, dp(14), 0, 0);
+        updCard.setLayoutParams(uLp);
+
+        LinearLayout uTxt = new LinearLayout(this);
+        uTxt.setOrientation(LinearLayout.VERTICAL);
+        uTxt.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView ut = new TextView(this);
+        ut.setText("🔄 Termux AI Updates");
+        ut.setTextColor(COL_TEXT);
+        ut.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        ut.setTypeface(Typeface.DEFAULT_BOLD);
+        uTxt.addView(ut);
+        TextView ud = new TextView(this);
+        ud.setText("Installed: v" + BuildConfig.VERSION_NAME + " (code " + BuildConfig.VERSION_CODE + ")");
+        ud.setTextColor(COL_SUBTEXT);
+        ud.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        uTxt.addView(ud);
+        updCard.addView(uTxt);
+
+        Button chkUpd = createActionButton("Check", COL_CYAN, Color.parseColor("#041016"));
+        chkUpd.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)));
+        chkUpd.setPadding(dp(14), 0, dp(14), 0);
+        chkUpd.setOnClickListener(v -> checkForUpdatesOnGitHub());
+        updCard.addView(chkUpd);
+        body.addView(updCard);
+
+        // --- Activity Log section ---
+        LinearLayout logHeader = new LinearLayout(this);
+        logHeader.setOrientation(LinearLayout.HORIZONTAL);
+        logHeader.setGravity(Gravity.CENTER_VERTICAL);
+        logHeader.setPadding(0, dp(16), 0, dp(6));
+
+        TextView logTitle = sectionLabel("📜 Activity Log (Recent Commands)");
+        logTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        logTitle.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        logHeader.addView(logTitle);
+
+        Button clearLogBtn = createActionButton("Clear", COL_SURFACE, COL_RED);
+        clearLogBtn.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
+        clearLogBtn.setPadding(dp(10), 0, dp(10), 0);
+        clearLogBtn.setOnClickListener(v -> {
+            mPrefs.clearActivityLog();
+            switchTab(TAB_CUSTOM);
+            toast("Activity Log cleared!");
+        });
+        logHeader.addView(clearLogBtn);
+        body.addView(logHeader);
+
+        List<ActivityLogEntry> logs = mPrefs.getActivityLog();
+        if (logs.isEmpty()) {
+            body.addView(emptyLabel("Abhi tak koi command Hub se run nahi hui."));
+        } else {
+            SimpleDateFormat fmt = new SimpleDateFormat("dd MMM HH:mm", Locale.US);
+            int limit = Math.min(logs.size(), 20);
+            for (int i = 0; i < limit; i++) {
+                ActivityLogEntry entry = logs.get(i);
+                LinearLayout lCard = new LinearLayout(this);
+                lCard.setOrientation(LinearLayout.VERTICAL);
+                lCard.setBackground(roundRect(COL_CARD, COL_CARD_BORDER, 10, 1));
+                lCard.setPadding(dp(10), dp(8), dp(10), dp(8));
+                LinearLayout.LayoutParams lLp = matchWrap();
+                lLp.setMargins(0, 0, 0, dp(6));
+                lCard.setLayoutParams(lLp);
+
+                TextView lt = new TextView(this);
+                lt.setText(entry.title + "  •  " + fmt.format(new Date(entry.timestampMs)));
+                lt.setTextColor(COL_TEXT);
+                lt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                lt.setTypeface(Typeface.DEFAULT_BOLD);
+                lCard.addView(lt);
+
+                TextView lc = new TextView(this);
+                lc.setText("$ " + entry.command);
+                lc.setTypeface(Typeface.MONOSPACE);
+                lc.setTextColor(COL_GREEN);
+                lc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+                lc.setMaxLines(2);
+                lCard.addView(lc);
+
+                LinearLayout lRow = new LinearLayout(this);
+                lRow.setOrientation(LinearLayout.HORIZONTAL);
+                lRow.setPadding(0, dp(6), 0, 0);
+
+                Button reRun = createActionButton("↻ Re-Run", COL_GREEN, Color.parseColor("#06100A"));
+                reRun.setLayoutParams(new LinearLayout.LayoutParams(0, dp(30), 1f));
+                reRun.setOnClickListener(v -> confirmAndExecute(entry.title, entry.command, true));
+                lRow.addView(reRun);
+
+                View sp = new View(this);
+                sp.setLayoutParams(new LinearLayout.LayoutParams(dp(6), 1));
+                lRow.addView(sp);
+
+                Button cp = createActionButton("📋 Copy", COL_SURFACE, COL_TEXT);
+                cp.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
+                cp.setPadding(dp(10), 0, dp(10), 0);
+                cp.setOnClickListener(v -> copyToClipboard(entry.command));
+                lRow.addView(cp);
+
+                lCard.addView(lRow);
+                body.addView(lCard);
+            }
+        }
+
         return sv;
+    }
+
+    private void checkForUpdatesOnGitHub() {
+        toast("Checking GitHub releases...");
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL("https://api.github.com/repos/marothiaabhi/TermuxAI/releases/latest").openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+                int code = conn.getResponseCode();
+                if (code != 200) throw new IllegalStateException("HTTP " + code);
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) sb.append(line);
+                }
+                JSONObject o = new JSONObject(sb.toString());
+                String latestTag = o.optString("tag_name", "unknown");
+                String releaseUrl = o.optString("html_url", "https://github.com/marothiaabhi/TermuxAI/releases");
+                new Handler(Looper.getMainLooper()).post(() -> new AlertDialog.Builder(this)
+                    .setTitle("Termux AI Updates")
+                    .setMessage("Installed: v" + BuildConfig.VERSION_NAME + "\nLatest on GitHub: " + latestTag)
+                    .setPositiveButton("Open Releases", (d, w) -> {
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(releaseUrl)));
+                        } catch (Exception e) {
+                            copyToClipboard(releaseUrl);
+                        }
+                    })
+                    .setNegativeButton("Close", null)
+                    .show());
+            } catch (Exception e) {
+                new Handler(Looper.getMainLooper()).post(() ->
+                    toast("Update check failed: " + (e.getMessage() != null ? e.getMessage() : "No internet")));
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
     }
 
     private void renderMacrosList() {
@@ -1317,17 +2086,24 @@ public class TermuxAiHubActivity extends Activity {
             new AlertDialog.Builder(this)
                 .setTitle("⚠ Safety Warning")
                 .setMessage("Yeh command files delete ya disk modify kar sakti hai:\n\n" + command + "\n\nKya aap sach me run karna chahte ho?")
-                .setPositiveButton("Haan, Run Karo", (d, w) -> executeInTermux(command, runNow))
+                .setPositiveButton("Haan, Run Karo", (d, w) -> executeInTermuxWithLog(title, command, runNow))
                 .setNegativeButton("Cancel", null)
                 .show();
         } else {
-            executeInTermux(command, runNow);
+            executeInTermuxWithLog(title, command, runNow);
         }
     }
 
-    private void executeInTermux(String command, boolean runNow) {
+    private void executeInTermuxWithLog(String title, String command, boolean runNow) {
+        if (runNow) {
+            mPrefs.recordActivity(title, command);
+        }
         TermuxActivity.executeInTerminal(this, command, runNow);
         finish();
+    }
+
+    private void executeInTermux(String command, boolean runNow) {
+        executeInTermuxWithLog("Terminal Action", command, runNow);
     }
 
     private void copyToClipboard(String text) {
