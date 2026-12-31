@@ -26,6 +26,7 @@ public final class TermuxAiPreferences {
     private static final String KEY_SHOW_AI_BAR = "show_ai_bar";
     private static final String KEY_CONFIRM_DANGER = "confirm_danger";
     private static final String KEY_AUTO_INSTALL_DL = "auto_install_dl";
+    private static final String KEY_OPEN_HUD_ON_START = "open_hud_on_start";
     private static final String KEY_CUSTOM_MACROS = "custom_macros_json";
     private static final String KEY_ACTIVITY_LOG = "activity_log_json";
     private static final int MAX_ACTIVITY_LOG = 50;
@@ -128,6 +129,14 @@ public final class TermuxAiPreferences {
 
     public void setAutoInstallDownloader(boolean auto) {
         mPrefs.edit().putBoolean(KEY_AUTO_INSTALL_DL, auto).apply();
+    }
+
+    public boolean shouldOpenHudOnStart() {
+        return mPrefs.getBoolean(KEY_OPEN_HUD_ON_START, true);
+    }
+
+    public void setOpenHudOnStart(boolean open) {
+        mPrefs.edit().putBoolean(KEY_OPEN_HUD_ON_START, open).apply();
     }
 
     public List<TermuxAiModels.CustomMacro> getCustomMacros() {

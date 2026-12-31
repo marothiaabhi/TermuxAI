@@ -188,6 +188,7 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
     private static WeakReference<TermuxActivity> sActiveInstance;
     private static String sPendingAiCommand;
     private static boolean sPendingAiRunNow = true;
+    private static boolean sAutoOpenedHudThisSession = false;
 
     private static final String LOG_TAG = "TermuxActivity";
 
@@ -413,6 +414,7 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
                         }
                         mTermuxTerminalSessionClient.addNewSession(launchFailsafe, null);
                         flushPendingAiCommand();
+                        maybeAutoOpenHudOnColdStart();
                     } catch (WindowManager.BadTokenException e) {
                         // Activity finished - ignore.
                     }
@@ -435,6 +437,9 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
         // Update the {@link TerminalSession} and {@link TerminalEmulator} clients.
         mTermuxService.setTermuxTerminalSessionClient(mTermuxTerminalSessionClient);
         flushPendingAiCommand();
+        if (!mTermuxService.isTermuxSessionsEmpty()) {
+            maybeAutoOpenHudOnColdStart();
+        }
     }
 
     @Override
@@ -597,28 +602,28 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
     }
 
     private void setAiQuickBarViews() {
-        applyAiChipStyle(findViewById(R.id.ai_bar_hub), "#00E676", "#00E676");
-        applyAiChipStyle(findViewById(R.id.ai_bar_lab), "#1A2942", "#FFB300");
-        applyAiChipStyle(findViewById(R.id.ai_bar_download), "#1A2942", "#00D4FF");
-        applyAiChipStyle(findViewById(R.id.ai_bar_chat), "#1A2942", "#A78BFA");
-        applyAiChipStyle(findViewById(R.id.ai_bar_commands), "#1A2942", "#334155");
-        applyAiChipStyle(findViewById(R.id.ai_bar_fix), "#1A2942", "#FFB300");
-        applyAiChipStyle(findViewById(R.id.ai_bar_storage), "#1A2942", "#475569");
+        applyAiChipStyle(findViewById(R.id.ai_bar_hub), "#5FF0A8", "#5FF0A8");
+        applyAiChipStyle(findViewById(R.id.ai_bar_lab), "#161D1F", "#4A5F56");
+        applyAiChipStyle(findViewById(R.id.ai_bar_download), "#161D1F", "#1D2426");
+        applyAiChipStyle(findViewById(R.id.ai_bar_commands), "#161D1F", "#1D2426");
+        applyAiChipStyle(findViewById(R.id.ai_bar_chat), "#161D1F", "#1D2426");
+        applyAiChipStyle(findViewById(R.id.ai_bar_fix), "#161D1F", "#6B5A2E");
+        applyAiChipStyle(findViewById(R.id.ai_bar_storage), "#161D1F", "#1D2426");
 
         View hubBtn = findViewById(R.id.ai_bar_hub);
-        if (hubBtn != null) hubBtn.setOnClickListener(v -> openAiHub(TermuxAiHubActivity.TAB_PRESETS, null));
+        if (hubBtn != null) hubBtn.setOnClickListener(v -> openAiHub(TermuxAiHubActivity.TAB_HUD, null));
 
         View labBtn = findViewById(R.id.ai_bar_lab);
-        if (labBtn != null) labBtn.setOnClickListener(v -> openAiHub(TermuxAiHubActivity.TAB_LAB, null));
+        if (labBtn != null) labBtn.setOnClickListener(v -> openAiHub(TermuxAiHubActivity.TAB_SERVICES, null));
 
         View dlBtn = findViewById(R.id.ai_bar_download);
-        if (dlBtn != null) dlBtn.setOnClickListener(v -> openAiHub(TermuxAiHubActivity.TAB_DOWNLOAD, null));
+        if (dlBtn != null) dlBtn.setOnClickListener(v -> openAiHub(TermuxAiHubActivity.TAB_NETSTACK, null));
+
+        View cmdsBtn = findViewById(R.id.ai_bar_commands);
+        if (cmdsBtn != null) cmdsBtn.setOnClickListener(v -> openAiHub(TermuxAiHubActivity.TAB_SCRIPTS, null));
 
         View chatBtn = findViewById(R.id.ai_bar_chat);
         if (chatBtn != null) chatBtn.setOnClickListener(v -> openAiHub(TermuxAiHubActivity.TAB_AI, null));
-
-        View cmdsBtn = findViewById(R.id.ai_bar_commands);
-        if (cmdsBtn != null) cmdsBtn.setOnClickListener(v -> openAiHub(TermuxAiHubActivity.TAB_COMMANDS, null));
 
         View fixBtn = findViewById(R.id.ai_bar_fix);
         if (fixBtn != null) fixBtn.setOnClickListener(v -> {
@@ -636,15 +641,29 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
         View drawerAiBtn = findViewById(R.id.ai_hub_drawer_button);
         if (drawerAiBtn != null) drawerAiBtn.setOnClickListener(v -> {
             getDrawer().closeDrawers();
-            openAiHub(TermuxAiHubActivity.TAB_PRESETS, null);
+            openAiHub(TermuxAiHubActivity.TAB_HUD, null);
         });
 
         updateAiQuickBarVisibility();
     }
 
+    private void maybeAutoOpenHudOnColdStart() {
+        if (sAutoOpenedHudThisSession) return;
+        if (!mIsVisible) return;
+        Intent intent = getIntent();
+        if (intent != null && (intent.hasExtra(EXTRA_AI_COMMAND) || Intent.ACTION_RUN.equals(intent.getAction()))) {
+            sAutoOpenedHudThisSession = true;
+            return;
+        }
+        sAutoOpenedHudThisSession = true;
+        if (new TermuxAiPreferences(this).shouldOpenHudOnStart()) {
+            openAiHub(TermuxAiHubActivity.TAB_HUD, null);
+        }
+    }
+
     private void applyAiChipStyle(@Nullable View view, String fillHex, String strokeHex) {
         if (view == null) return;
-        float radius = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 13, getResources().getDisplayMetrics());
+        float radius = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 4, getResources().getDisplayMetrics());
         int strokePx = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1, getResources().getDisplayMetrics()));
         GradientDrawable gd = new GradientDrawable();
         gd.setColor(Color.parseColor(fillHex));

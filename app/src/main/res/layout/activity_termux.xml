@@ -21,7 +21,7 @@
             android:layout_width="match_parent"
             android:layout_height="38dp"
             android:layout_alignParentTop="true"
-            android:background="#0D1526"
+            android:background="#12181A"
             android:fillViewport="false"
             android:scrollbars="none">
 
@@ -30,18 +30,19 @@
                 android:layout_height="match_parent"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="6dp">
+                android:paddingHorizontal="8dp">
 
                 <TextView
                     android:id="@+id/ai_bar_hub"
                     android:layout_width="wrap_content"
                     android:layout_height="26dp"
                     android:layout_marginEnd="6dp"
-                    android:background="#00E676"
+                    android:background="#5FF0A8"
+                    android:fontFamily="monospace"
                     android:gravity="center"
                     android:paddingHorizontal="10dp"
-                    android:text="⚡ AI Hub"
-                    android:textColor="#06100A"
+                    android:text="T_ HUD"
+                    android:textColor="#08120D"
                     android:textSize="11sp"
                     android:textStyle="bold" />
 
@@ -50,12 +51,13 @@
                     android:layout_width="wrap_content"
                     android:layout_height="26dp"
                     android:layout_marginEnd="6dp"
-                    android:background="#1A2942"
+                    android:background="#161D1F"
+                    android:fontFamily="monospace"
                     android:gravity="center"
-                    android:paddingHorizontal="10dp"
-                    android:text="🖥️ Lab/VM"
-                    android:textColor="#FFB300"
-                    android:textSize="11sp"
+                    android:paddingHorizontal="9dp"
+                    android:text="SERVICES"
+                    android:textColor="#5FF0A8"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -63,25 +65,13 @@
                     android:layout_width="wrap_content"
                     android:layout_height="26dp"
                     android:layout_marginEnd="6dp"
-                    android:background="#1A2942"
+                    android:background="#161D1F"
+                    android:fontFamily="monospace"
                     android:gravity="center"
-                    android:paddingHorizontal="10dp"
-                    android:text="📥 Download"
-                    android:textColor="#00D4FF"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/ai_bar_chat"
-                    android:layout_width="wrap_content"
-                    android:layout_height="26dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="#1A2942"
-                    android:gravity="center"
-                    android:paddingHorizontal="10dp"
-                    android:text="🤖 AI Chat"
-                    android:textColor="#A78BFA"
-                    android:textSize="11sp"
+                    android:paddingHorizontal="9dp"
+                    android:text="NETSTACK"
+                    android:textColor="#00F0FF"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -89,12 +79,27 @@
                     android:layout_width="wrap_content"
                     android:layout_height="26dp"
                     android:layout_marginEnd="6dp"
-                    android:background="#1A2942"
+                    android:background="#161D1F"
+                    android:fontFamily="monospace"
                     android:gravity="center"
-                    android:paddingHorizontal="10dp"
-                    android:text="📚 Cmds"
+                    android:paddingHorizontal="9dp"
+                    android:text="SCRIPTS"
                     android:textColor="#F1F5F9"
-                    android:textSize="11sp"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/ai_bar_chat"
+                    android:layout_width="wrap_content"
+                    android:layout_height="26dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="#161D1F"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:paddingHorizontal="9dp"
+                    android:text="AI"
+                    android:textColor="#A855F7"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -102,24 +107,26 @@
                     android:layout_width="wrap_content"
                     android:layout_height="26dp"
                     android:layout_marginEnd="6dp"
-                    android:background="#1A2942"
+                    android:background="#161D1F"
+                    android:fontFamily="monospace"
                     android:gravity="center"
-                    android:paddingHorizontal="10dp"
-                    android:text="🩺 Fix"
-                    android:textColor="#FFB300"
-                    android:textSize="11sp"
+                    android:paddingHorizontal="9dp"
+                    android:text="FIX"
+                    android:textColor="#FFCF6B"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/ai_bar_storage"
                     android:layout_width="wrap_content"
                     android:layout_height="26dp"
-                    android:background="#1A2942"
+                    android:background="#161D1F"
+                    android:fontFamily="monospace"
                     android:gravity="center"
-                    android:paddingHorizontal="10dp"
-                    android:text="📂 Storage"
-                    android:textColor="#94A3B8"
-                    android:textSize="11sp"
+                    android:paddingHorizontal="9dp"
+                    android:text="STORAGE"
+                    android:textColor="#8892A0"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
 
             </LinearLayout>

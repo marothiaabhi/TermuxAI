@@ -50,11 +50,11 @@
     </style>
 
     <style name="Theme.TermuxAi.Hub" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">#111827</item>
-        <item name="android:navigationBarColor">#111827</item>
-        <item name="android:colorPrimary">#111827</item>
-        <item name="android:colorAccent">#00E676</item>
-        <item name="android:windowBackground">#0A0E17</item>
+        <item name="android:statusBarColor">#12181A</item>
+        <item name="android:navigationBarColor">#0C0F11</item>
+        <item name="android:colorPrimary">#12181A</item>
+        <item name="android:colorAccent">#5FF0A8</item>
+        <item name="android:windowBackground">#0C0F11</item>
         <item name="android:windowTranslucentStatus">false</item>
         <item name="android:windowTranslucentNavigation">false</item>
     </style>

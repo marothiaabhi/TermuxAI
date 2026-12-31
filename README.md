@@ -1,6 +1,6 @@
-# ⚡ Termux AI v2.0 — Linux Lab & AI Workstation (`com.termux` v0.118.3-ai.2)
+# ⚡ Termux AI v3.0 — Tactical Field HUD (`com.termux` v0.118.3-ai.3)
 
-**Lightweight real Termux Linux terminal bundled inside a single Android APK** — now upgraded with a **Kalidroid-inspired Linux Lab Control Center** and an **Android 16 / Realme 15T VM Engine Optimizer**.
+**Lightweight real Termux Linux terminal bundled inside a single Android APK** — featuring a **Kalidroid-inspired Tactical Field HUD (`T_ TermuxAI HUD`)** that opens on launch, with a **6-tab segmented console** (`HUD | Services | Netstack | Scripts | AI | System`) and an **Android 16 / Realme 15T VM Engine Optimizer**.
 
 > Built on top of [termux/termux-app](https://github.com/termux/termux-app) (`v0.118.3`, GPLv3). Keeps `applicationId = "com.termux"` and `targetSdkVersion = 28` so all official Termux bootstrap binaries run natively on Android 7–16+.
 
