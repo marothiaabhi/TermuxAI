@@ -39,7 +39,7 @@ jobs:
 
       - name: Build APKs and Run Termux AI Unit Tests
         env:
-          TERMUX_APK_VERSION_TAG: ai-v1.0
+          TERMUX_APK_VERSION_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'ai-dev' }}
         run: |
           gradle :app:assembleDebug :app:testDebugUnitTest --tests "com.termux.app.ai.TermuxAiEngineTest" --no-daemon --warning-mode=summary
           cd app/build/outputs/apk/debug
@@ -61,10 +61,6 @@ jobs:
         with:
           name: "Termux AI ${{ github.ref_name }} (Full Termux v0.118.3 + AI Hub)"
           files: |
-            app/build/outputs/apk/debug/termux-app_ai-v1.0_arm64-v8a.apk
-            app/build/outputs/apk/debug/termux-app_ai-v1.0_armeabi-v7a.apk
-            app/build/outputs/apk/debug/termux-app_ai-v1.0_universal.apk
-            app/build/outputs/apk/debug/termux-app_ai-v1.0_x86_64.apk
-            app/build/outputs/apk/debug/termux-app_ai-v1.0_x86.apk
+            app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/debug/sha256sums.txt
           generate_release_notes: true

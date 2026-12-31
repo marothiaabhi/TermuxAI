@@ -41,11 +41,18 @@ Searchable A–Z reference across `pkg/apt`, `Files`, `Download`, `Network`, `Gi
 
 ---
 
-## 📦 Installation Note
+## 📦 Installation Note & "App not installed" Fix
 
-Because real Termux bootstrap binaries hardcode `/data/data/com.termux/files/usr`, this APK keeps `applicationId = "com.termux"`.
-- If official Termux (from Play Store / F-Droid / GitHub) is already installed, **back up any files you need and uninstall it first** before installing Termux AI (different signing key).
-- On most modern Android phones, install **`arm64-v8a`** APK (recommended) or **`universal`** APK.
+Because real Termux bootstrap binaries hardcode `/data/data/com.termux/files/usr`, this APK keeps `applicationId = "com.termux"` and `android:sharedUserId="com.termux"`.
+
+### If your phone says "App not installed" (ऐप इंस्टॉल नहीं हुआ):
+1. **Uninstall ALL existing Termux apps & plugins first** — Android blocks installation (silently showing "App not installed") if **Termux** from **Play Store / F-Droid**, OR **any plugin** (`Termux:API`, `Termux:Boot`, `Termux:Styling`, `Termux:Widget`, `Termux:Float`, `Termux:Tasker`) with a different signing key is installed (or was uninstalled with *"Keep app data"* checked!).
+2. **Use the right APK for your phone:**
+   - Most modern Android phones: **`arm64-v8a`** (recommended)
+   - Older 32-bit Android phones: **`armeabi-v7a`**
+   - Unsure / Emulator: **`universal`**
+3. **Check `v1.0.1-ai`+ upgrades:** Includes `versionCode 1100`, **v2 + v3 APK signatures**, and **16KB ELF page alignment** for Android 15/16 devices.
+4. **Storage & OEM blockers:** Ensure at least 500 MB free space. On Samsung, also check *Settings → Security & privacy → Auto Blocker* (turn off temporarily if sideloading).
 
 ---
 
