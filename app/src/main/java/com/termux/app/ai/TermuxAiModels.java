@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Data models for the Termux AI One-Tap Hub.
+ * Data models for the Abimux AI One-Tap Hub.
  */
 public final class TermuxAiModels {
 

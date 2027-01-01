@@ -33,11 +33,11 @@ public final class TermuxAiEngine {
     private static final Pattern PORT_PATTERN = Pattern.compile("\\b([1-9][0-9]{2,4})\\b");
 
     private static final String SYSTEM_PROMPT =
-        "You are Termux AI, a voice-enabled Android Termux terminal assistant. " +
+        "You are Abimux AI, a voice-enabled Android terminal assistant powered by Termux. " +
         "Reply concisely (1-3 short sentences, suitable for voice playback) in the same language as the user (Hindi/Hinglish/English). " +
         "Always provide exact, safe, copy-paste-ready Termux commands (using pkg, apt, bash, python, pip, yt-dlp, aria2c, curl, wget, git, etc. — never sudo unless discussing proot/root). " +
         "Wrap every runnable command or script inside ```bash ... ``` fenced code blocks so the app can show 1-tap Run buttons. " +
-        "For downloads, save to /sdcard/Download/TermuxAI by default. " +
+        "For downloads, save to /sdcard/Download/AbimuxAI by default. " +
         "Never recommend destructive commands without warning.";
 
     private TermuxAiEngine() {}
@@ -244,7 +244,7 @@ public final class TermuxAiEngine {
             }
             if (isOpenRouter) {
                 conn.setRequestProperty("HTTP-Referer", "https://github.com/marothiaabhi/TermuxAI");
-                conn.setRequestProperty("X-Title", "Termux AI");
+                conn.setRequestProperty("X-Title", "Abimux AI");
             }
 
             byte[] payload = jsonBody.getBytes(StandardCharsets.UTF_8);
@@ -282,6 +282,7 @@ public final class TermuxAiEngine {
         String s = raw.trim();
         String lower = s.toLowerCase(Locale.ROOT);
         String[] wakePrefixes = {
+            "hey abimux ", "ok abimux ", "hello abimux ", "abimux ",
             "hey termux ", "ok termux ", "hello termux ", "termux ",
             "hey jarvis ", "ok jarvis ", "jarvis ",
             "hey gemini ", "ok gemini ", "gemini ",
@@ -574,12 +575,12 @@ public final class TermuxAiEngine {
             return new OfflineResult("XFCE4 Linux desktop VNC server start karne ke liye command ready hai.", cmds);
         }
         if (containsAny(p, "backup", "बैकअप")) {
-            cmds.add(new AiCommandSuggestion("Backup Home Folder", "mkdir -p /sdcard/Download/TermuxAI && tar -czf /sdcard/Download/TermuxAI/termux_home_backup.tar.gz -C ~ . && ls -lh /sdcard/Download/TermuxAI/termux_home_backup.tar.gz"));
+            cmds.add(new AiCommandSuggestion("Backup Home Folder", "mkdir -p /sdcard/Download/AbimuxAI && tar -czf /sdcard/Download/AbimuxAI/abimux_home_backup.tar.gz -C ~ . && ls -lh /sdcard/Download/AbimuxAI/abimux_home_backup.tar.gz"));
             return new OfflineResult("Home folder ka tar.gz backup banane ke liye command ready hai.", cmds);
         }
         if (containsAny(p, "list files", "show files", "folder", "files dikhao", "फाइल दिखाओ")) {
-            cmds.add(new AiCommandSuggestion("List Files", "ls -la && echo '--- DOWNLOADS ---' && ls -lh /sdcard/Download/TermuxAI 2>/dev/null || true"));
-            return new OfflineResult("Current folder aur TermuxAI downloads list karne ki command ready hai.", cmds);
+            cmds.add(new AiCommandSuggestion("List Files", "ls -la && echo '--- DOWNLOADS ---' && ls -lh /sdcard/Download/AbimuxAI 2>/dev/null || true"));
+            return new OfflineResult("Current folder aur AbimuxAI downloads list karne ki command ready hai.", cmds);
         }
         if (containsAny(p, "date", "time", "uptime", "तारीख", "समय")) {
             cmds.add(new AiCommandSuggestion("Date & Uptime", "date && uptime && uname -srm"));

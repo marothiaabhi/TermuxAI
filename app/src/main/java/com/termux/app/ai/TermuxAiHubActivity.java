@@ -74,7 +74,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Termux AI v3.1 — Tactical Field HUD inspired by Kalidroid's HUD interface,
+ * Abimux AI v3.2 — Tactical Field HUD inspired by Kalidroid's HUD interface,
  * with Voice Assistant (STT + TTS + safe 3s auto-run) and multi-provider AI
  * (Offline Bilingual, Gemini, Groq, OpenRouter, Ollama Local, OpenAI-compatible).
  */
@@ -198,7 +198,7 @@ public class TermuxAiHubActivity extends Activity {
 
         mChatMessages.add(new ChatMessage(
             false,
-            "TermuxAI Voice Copilot ready. MIC dabao aur Hindi/English me bolo (jaise \"python install karo\", \"battery status\", \"speed test\"), koi bhi URL paste karo, ya FIX ERROR dabao.",
+            "AbimuxAI Voice Copilot ready. MIC dabao aur Hindi/English me bolo (jaise \"python install karo\", \"battery status\", \"speed test\"), koi bhi URL paste karo, ya FIX ERROR dabao.",
             Arrays.asList(
                 new AiCommandSuggestion("FULL SETUP", "termux-setup-storage; sleep 1; DEBIAN_FRONTEND=noninteractive pkg update -y && pkg install -y curl wget git python nano unzip"),
                 new AiCommandSuggestion("DOWNLOADER PACK", "pkg update -y && pkg install -y python ffmpeg aria2 curl wget git && pip install -U yt-dlp gallery-dl")
@@ -324,7 +324,7 @@ public class TermuxAiHubActivity extends Activity {
 
         // T_ Monospace logo mark (Kalidroid HUD inspired)
         TextView logoMark = new TextView(this);
-        logoMark.setText("T_");
+        logoMark.setText("A_");
         logoMark.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         logoMark.setTextColor(COL_MINT);
         logoMark.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
@@ -333,7 +333,7 @@ public class TermuxAiHubActivity extends Activity {
         header.addView(logoMark);
 
         TextView brand = new TextView(this);
-        brand.setText(" TermuxAI HUD");
+        brand.setText(" AbimuxAI HUD");
         brand.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         brand.setTextColor(COL_TEXT);
         brand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
@@ -501,7 +501,7 @@ public class TermuxAiHubActivity extends Activity {
         hero.addView(heroKicker);
 
         TextView heroTitle = new TextView(this);
-        heroTitle.setText("TermuxAI Linux Engine");
+        heroTitle.setText("AbimuxAI Linux Engine");
         heroTitle.setTextColor(COL_TEXT);
         heroTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
         heroTitle.setTypeface(Typeface.DEFAULT_BOLD);
@@ -660,7 +660,7 @@ public class TermuxAiHubActivity extends Activity {
         grid2.addView(horizontalGap(6));
         grid2.addView(buildQuickTile("BACKUP", "Save .tar.gz", COL_CYAN, v ->
             confirmAndExecute("Backup Home",
-                "mkdir -p /sdcard/Download/TermuxAI && FILE=\"/sdcard/Download/TermuxAI/termux-backup-$(date +%Y%m%d-%H%M).tar.gz\" && tar -czf \"$FILE\" --exclude='./storage' -C ~ . && ls -lh \"$FILE\"", true)));
+                "mkdir -p /sdcard/Download/AbimuxAI && FILE=\"/sdcard/Download/AbimuxAI/abimux-backup-$(date +%Y%m%d-%H%M).tar.gz\" && tar -czf \"$FILE\" --exclude='./storage' -C ~ . && ls -lh \"$FILE\"", true)));
         body.addView(grid2);
 
         return sv;
@@ -1068,7 +1068,7 @@ public class TermuxAiHubActivity extends Activity {
         dlCard.addView(hsv);
         renderDlModeChips();
 
-        mDlDirInput = createStyledInput("/sdcard/Download/TermuxAI");
+        mDlDirInput = createStyledInput("/sdcard/Download/AbimuxAI");
         mDlDirInput.setText(mPrefs.getDownloadDir());
         mDlDirInput.addTextChangedListener(new SimpleTextWatcher(s -> {
             mPrefs.setDownloadDir(s);
@@ -1910,7 +1910,7 @@ public class TermuxAiHubActivity extends Activity {
             card.setLayoutParams(lp);
 
             TextView promptHdr = new TextView(this);
-            promptHdr.setText(msg.isUser ? "┌──(you㉿termux)-[~]" : "┌──(" + msg.sourceTag + ")-[hud]");
+            promptHdr.setText(msg.isUser ? "┌──(you㉿abimux)-[~]" : "┌──(" + msg.sourceTag + ")-[hud]");
             promptHdr.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
             promptHdr.setTextColor(msg.isUser ? COL_MINT : COL_CYAN);
             promptHdr.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.8f);
@@ -2454,7 +2454,7 @@ public class TermuxAiHubActivity extends Activity {
                 String latestTag = o.optString("tag_name", "unknown");
                 String releaseUrl = o.optString("html_url", "https://github.com/marothiaabhi/TermuxAI/releases");
                 new Handler(Looper.getMainLooper()).post(() -> new AlertDialog.Builder(this)
-                    .setTitle("TermuxAI Updates")
+                    .setTitle("AbimuxAI Updates")
                     .setMessage("Installed: v" + BuildConfig.VERSION_NAME + "\nLatest: " + latestTag)
                     .setPositiveButton("Open Release", (d, w) -> {
                         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(releaseUrl))); }
@@ -2604,7 +2604,7 @@ public class TermuxAiHubActivity extends Activity {
     private void copyToClipboard(String text) {
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm != null) {
-            cm.setPrimaryClip(ClipData.newPlainText("TermuxAI", text));
+            cm.setPrimaryClip(ClipData.newPlainText("AbimuxAI", text));
             toast("Copied!");
         }
     }

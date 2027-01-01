@@ -95,9 +95,9 @@ public final class TermuxAiData {
         list.add(new Preset(
             "lab_backup",
             "💾 Backup Termux Home Workspace",
-            "Apne saare projects, scripts aur config files ko /sdcard/Download/TermuxAI me .tar.gz backup karo.",
+            "Apne saare projects, scripts aur config files ko /sdcard/Download/AbimuxAI me .tar.gz backup karo.",
             "Linux Lab", "SAVE", "#00E676",
-            "mkdir -p /sdcard/Download/TermuxAI && FILE=\"/sdcard/Download/TermuxAI/termux-backup-$(date +%Y%m%d-%H%M).tar.gz\" && tar -czf \"$FILE\" --exclude='./storage' -C ~ . && ls -lh \"$FILE\" && echo '=== Backup Saved! ==='"
+            "mkdir -p /sdcard/Download/AbimuxAI && FILE=\"/sdcard/Download/AbimuxAI/abimux-backup-$(date +%Y%m%d-%H%M).tar.gz\" && tar -czf \"$FILE\" --exclude='./storage' -C ~ . && ls -lh \"$FILE\" && echo '=== Backup Saved! ==='"
         ));
 
         // --- SETUP ---
@@ -106,7 +106,7 @@ public final class TermuxAiData {
             "⚡ Full First-Time Termux Setup",
             "Storage permission + Update + Upgrade + Essential tools (git, curl, wget, python, nano, vim, zip, unzip, htop, tree) ek tap me!",
             "Setup", "BEST", "#00E676",
-            "termux-setup-storage; sleep 2; DEBIAN_FRONTEND=noninteractive pkg update -y && DEBIAN_FRONTEND=noninteractive pkg upgrade -y -o Dpkg::Options::=\"--force-confold\" && pkg install -y curl wget git python nano vim unzip zip tar tree htop jq proot openssh && mkdir -p /sdcard/Download/TermuxAI ~/projects ~/downloads && echo '=== Termux AI Setup Complete! ==='"
+            "termux-setup-storage; sleep 2; DEBIAN_FRONTEND=noninteractive pkg update -y && DEBIAN_FRONTEND=noninteractive pkg upgrade -y -o Dpkg::Options::=\"--force-confold\" && pkg install -y curl wget git python nano vim unzip zip tar tree htop jq proot openssh && mkdir -p /sdcard/Download/AbimuxAI ~/projects ~/downloads && echo '=== Abimux AI Setup Complete! ==='"
         ));
         list.add(new Preset(
             "setup_storage",
@@ -157,7 +157,7 @@ public final class TermuxAiData {
             "📥 Install Complete Downloader Pack",
             "yt-dlp + ffmpeg + aria2 + curl + wget + gallery-dl + python sab install karo (YouTube/Insta/Files sab ke liye).",
             "Download", "PACK", "#00E676",
-            "pkg update -y && pkg install -y python ffmpeg aria2 curl wget git && pip install -U yt-dlp gallery-dl && mkdir -p /sdcard/Download/TermuxAI && echo '=== Downloader Pack Ready! ==='"
+            "pkg update -y && pkg install -y python ffmpeg aria2 curl wget git && pip install -U yt-dlp gallery-dl && mkdir -p /sdcard/Download/AbimuxAI && echo '=== Downloader Pack Ready! ==='"
         ));
         list.add(new Preset(
             "dl_update_ytdlp",
@@ -169,16 +169,16 @@ public final class TermuxAiData {
         list.add(new Preset(
             "dl_list",
             "📁 View Downloaded Files",
-            "/sdcard/Download/TermuxAI aur ~/downloads me saari downloaded files ki list aur size dekho.",
+            "/sdcard/Download/AbimuxAI aur ~/downloads me saari downloaded files ki list aur size dekho.",
             "Download", "LIST", "#00D4FF",
-            "mkdir -p /sdcard/Download/TermuxAI && echo '=== /sdcard/Download/TermuxAI ===' && ls -lh /sdcard/Download/TermuxAI && echo '=== ~/downloads ===' && ls -lh ~/downloads 2>/dev/null || true"
+            "mkdir -p /sdcard/Download/AbimuxAI && echo '=== /sdcard/Download/AbimuxAI ===' && ls -lh /sdcard/Download/AbimuxAI && echo '=== ~/downloads ===' && ls -lh ~/downloads 2>/dev/null || true"
         ));
         list.add(new Preset(
             "dl_clean_tmp",
             "🧹 Clean Temp & Partial Downloads",
             "Adhoore .part, .ytdl aur apt cache files delete karke phone storage free karo.",
             "Download", "CLEAN", "#FF6B6B",
-            "rm -f /sdcard/Download/TermuxAI/*.part /sdcard/Download/TermuxAI/*.ytdl ~/downloads/*.part 2>/dev/null; apt clean; echo '=== Temp Files Cleaned! ==='"
+            "rm -f /sdcard/Download/AbimuxAI/*.part /sdcard/Download/AbimuxAI/*.ytdl ~/downloads/*.part 2>/dev/null; apt clean; echo '=== Temp Files Cleaned! ==='"
         ));
 
         // --- CODING ---
@@ -398,7 +398,7 @@ public final class TermuxAiData {
             "🎮 Hacker Matrix + Fun Pack",
             "cmatrix, figlet, cowsay, fortune aur sl install karke cool Matrix rain chalu karo!",
             "AI & Fun", "FUN", "#00E676",
-            "pkg update -y && pkg install -y cmatrix figlet cowsay fortune && figlet 'TERMUX AI' && sleep 1 && cmatrix"
+            "pkg update -y && pkg install -y cmatrix figlet cowsay fortune && figlet 'ABIMUX AI' && sleep 1 && cmatrix"
         ));
 
         return list;
@@ -446,11 +446,11 @@ public final class TermuxAiData {
         c.add(new CommandEntry("curl -L -C - -O ", "curl Resume Download", "Direct link se file download + resume support", "Download", true));
         c.add(new CommandEntry("wget -c ", "wget Download", "Internet se file download karo resume ke sath", "Download", true));
         c.add(new CommandEntry("wget -mkEpnp ", "Mirror Full Website", "Poori website offline ke liye download karo", "Download", true));
-        c.add(new CommandEntry("aria2c -x 16 -s 16 -d /sdcard/Download/TermuxAI ", "aria2c 16x Fast Download", "Ultra-fast multi-connection file download", "Download", true));
-        c.add(new CommandEntry("yt-dlp -P /sdcard/Download/TermuxAI ", "yt-dlp Best Video", "YouTube/Insta/X/TikTok video download karo", "Download", true));
-        c.add(new CommandEntry("yt-dlp -x --audio-format mp3 -P /sdcard/Download/TermuxAI ", "yt-dlp MP3 Audio", "Sirf audio MP3 quality me download karo", "Download", true));
+        c.add(new CommandEntry("aria2c -x 16 -s 16 -d /sdcard/Download/AbimuxAI ", "aria2c 16x Fast Download", "Ultra-fast multi-connection file download", "Download", true));
+        c.add(new CommandEntry("yt-dlp -P /sdcard/Download/AbimuxAI ", "yt-dlp Best Video", "YouTube/Insta/X/TikTok video download karo", "Download", true));
+        c.add(new CommandEntry("yt-dlp -x --audio-format mp3 -P /sdcard/Download/AbimuxAI ", "yt-dlp MP3 Audio", "Sirf audio MP3 quality me download karo", "Download", true));
         c.add(new CommandEntry("yt-dlp -F ", "yt-dlp List Formats", "Video ki saari available qualities (4K/1080p/720p) dekho", "Download", true));
-        c.add(new CommandEntry("gallery-dl -d /sdcard/Download/TermuxAI ", "gallery-dl Images", "Instagram/Reddit/gallery images batch download", "Download", true));
+        c.add(new CommandEntry("gallery-dl -d /sdcard/Download/AbimuxAI ", "gallery-dl Images", "Instagram/Reddit/gallery images batch download", "Download", true));
         c.add(new CommandEntry("curl -sI ", "Check URL Headers", "File size, HTTP status aur redirect check karo", "Download", true));
 
         // Network
@@ -539,8 +539,8 @@ public final class TermuxAiData {
         // Fun
         c.add(new CommandEntry("fastfetch", "System Banner", "Cool ASCII logo + phone specs dikhao", "Fun", false));
         c.add(new CommandEntry("cmatrix", "Matrix Rain", "Hacker-style falling green code effect", "Fun", false));
-        c.add(new CommandEntry("figlet Termux AI", "Big ASCII Text", "Bade ASCII art letters print karo", "Fun", false));
-        c.add(new CommandEntry("cowsay Namaste Termux AI", "Talking Cow", "Funny ASCII cow message", "Fun", false));
+        c.add(new CommandEntry("figlet Abimux AI", "Big ASCII Text", "Bade ASCII art letters print karo", "Fun", false));
+        c.add(new CommandEntry("cowsay Namaste Abimux AI", "Talking Cow", "Funny ASCII cow message", "Fun", false));
 
         return c;
     }

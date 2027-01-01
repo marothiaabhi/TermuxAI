@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Local SharedPreferences storage for Termux AI settings and custom one-tap macros.
+ * Local SharedPreferences storage for Abimux AI settings and custom one-tap macros.
  */
 public final class TermuxAiPreferences {
 
@@ -42,7 +42,7 @@ public final class TermuxAiPreferences {
     public static final String MODE_OLLAMA = "ollama";
     public static final String MODE_OPENAI = "openai";
 
-    public static final String DEFAULT_DOWNLOAD_DIR = "/sdcard/Download/TermuxAI";
+    public static final String DEFAULT_DOWNLOAD_DIR = "/sdcard/Download/AbimuxAI";
     public static final String DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
     public static final String DEFAULT_OPENAI_URL = "https://api.openai.com/v1";
     public static final String DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
@@ -195,7 +195,7 @@ public final class TermuxAiPreferences {
                 "starter_workspace",
                 "Create Coding Workspace",
                 "Projects, scripts aur downloads folders bana kar status dikhao",
-                "mkdir -p ~/projects ~/scripts ~/downloads /sdcard/Download/TermuxAI && ls -la ~"
+                "mkdir -p ~/projects ~/scripts ~/downloads /sdcard/Download/AbimuxAI && ls -la ~"
             ));
             return list;
         }

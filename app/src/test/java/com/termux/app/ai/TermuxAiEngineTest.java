@@ -13,7 +13,7 @@ import java.util.Set;
 import static org.junit.Assert.*;
 
 /**
- * Comprehensive verification tests for Termux AI Hub logic,
+ * Comprehensive verification tests for Abimux AI Hub logic,
  * presets, command library, downloader escaping, and bilingual AI engine.
  */
 public class TermuxAiEngineTest {
@@ -83,7 +83,7 @@ public class TermuxAiEngineTest {
 
     @Test
     public void testBuildDownloadCommandModes() {
-        String dir = "/sdcard/Download/TermuxAI";
+        String dir = "/sdcard/Download/AbimuxAI";
         String ytMp3 = TermuxAiData.buildDownloadCommand("https://youtu.be/abc", TermuxAiData.DL_MODE_AUDIO_MP3, dir, true);
         assertTrue(ytMp3.contains("yt-dlp -x --audio-format mp3"));
         assertTrue(ytMp3.contains("command -v yt-dlp"));
@@ -104,7 +104,7 @@ public class TermuxAiEngineTest {
 
     @Test
     public void testOfflineAiBilingualIntents() {
-        String dir = "/sdcard/Download/TermuxAI";
+        String dir = "/sdcard/Download/AbimuxAI";
 
         assertTrue(TermuxAiEngine.runOffline("python install karo", dir).commands.get(0).command.contains("python"));
         assertTrue(TermuxAiEngine.runOffline("पायथन इंस्टॉल करो", dir).commands.get(0).command.contains("python"));
@@ -141,7 +141,7 @@ public class TermuxAiEngineTest {
         assertTrue(TermuxAiEngine.isDangerousCommand("rm -rf ~"));
         assertTrue(TermuxAiEngine.isDangerousCommand("dd if=/dev/zero of=/dev/sda"));
         assertFalse(TermuxAiEngine.isDangerousCommand("pkg update -y && pkg install python"));
-        assertFalse(TermuxAiEngine.isDangerousCommand("rm -f /sdcard/Download/TermuxAI/*.part"));
+        assertFalse(TermuxAiEngine.isDangerousCommand("rm -f /sdcard/Download/AbimuxAI/*.part"));
     }
 
     @Test
@@ -181,6 +181,7 @@ public class TermuxAiEngineTest {
 
     @Test
     public void testVoiceHelpersAndSafetyGate() {
+        assertEquals("python install karo", TermuxAiEngine.normalizeVoiceCommand("Hey Abimux python install karo"));
         assertEquals("python install karo", TermuxAiEngine.normalizeVoiceCommand("Hey Termux python install karo"));
         assertEquals("battery status", TermuxAiEngine.normalizeVoiceCommand("ok gemini battery status"));
         assertEquals("speed test", TermuxAiEngine.normalizeVoiceCommand("jarvis speed test"));
@@ -227,12 +228,12 @@ public class TermuxAiEngineTest {
 
     @Test
     public void testVoiceFriendlyOfflineIntents() {
-        String dir = "/sdcard/Download/TermuxAI";
-        assertTrue(TermuxAiEngine.runOffline("hey termux battery status check karo", dir).commands.get(0).command.contains("battery"));
+        String dir = "/sdcard/Download/AbimuxAI";
+        assertTrue(TermuxAiEngine.runOffline("hey abimux battery status check karo", dir).commands.get(0).command.contains("battery"));
         assertTrue(TermuxAiEngine.runOffline("wake lock on karo", dir).commands.get(0).command.contains("termux-wake-lock"));
         assertTrue(TermuxAiEngine.runOffline("open ubuntu", dir).commands.get(0).command.contains("proot-distro login ubuntu"));
         assertTrue(TermuxAiEngine.runOffline("start vnc desktop", dir).commands.get(0).command.contains("vncserver"));
-        assertTrue(TermuxAiEngine.runOffline("home backup banao", dir).commands.get(0).command.contains("termux_home_backup.tar.gz"));
+        assertTrue(TermuxAiEngine.runOffline("home backup banao", dir).commands.get(0).command.contains("abimux_home_backup.tar.gz"));
         assertTrue(TermuxAiEngine.runOffline("clear screen", dir).commands.get(0).command.equals("clear"));
     }
 }

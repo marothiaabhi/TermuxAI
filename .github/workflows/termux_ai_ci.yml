@@ -1,4 +1,4 @@
-name: Termux AI Build & Test
+name: Abimux AI Build & Test
 
 on:
   push:
@@ -37,7 +37,7 @@ jobs:
         with:
           gradle-version: '8.8'
 
-      - name: Build APKs and Run Termux AI Unit Tests
+      - name: Build APKs and Run Abimux AI Unit Tests
         env:
           TERMUX_APK_VERSION_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'ai-dev' }}
         run: |
@@ -50,7 +50,7 @@ jobs:
       - name: Upload Build Artifacts (APKs)
         uses: actions/upload-artifact@v4
         with:
-          name: termux-ai-apks
+          name: abimux-ai-apks
           path: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/debug/sha256sums.txt
@@ -59,7 +59,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: "Termux AI ${{ github.ref_name }} (Full Termux v0.118.3 + AI Hub)"
+          name: "Abimux AI ${{ github.ref_name }} (Powered by Termux v0.118.3)"
           files: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/debug/sha256sums.txt

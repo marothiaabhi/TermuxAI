@@ -112,7 +112,7 @@
             android:name=".app.ai.TermuxAiHubActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboard|keyboardHidden"
             android:exported="false"
-            android:label="Termux AI Hub"
+            android:label="Abimux AI Hub"
             android:parentActivityName=".app.TermuxActivity"
             android:theme="@style/Theme.TermuxAi.Hub"
             android:windowSoftInputMode="adjustResize" />

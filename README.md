@@ -1,12 +1,12 @@
-# ⚡ Termux AI v3.1 — Tactical Field HUD & Voice AI (`com.termux` v0.118.3-ai.4)
+# ⚡ Abimux AI v3.2 — Tactical Field HUD & Voice AI (`com.termux` v0.118.3-ai.5)
 
-**Lightweight real Termux Linux terminal bundled inside a single Android APK** — featuring a **Kalidroid-inspired Tactical Field HUD (`T_ TermuxAI HUD`)**, a **Voice Assistant (Hindi/English STT + TTS + safe 3s auto-run)**, **multi-provider AI alternatives to Gemini** (Groq, OpenRouter, Ollama Local, OpenAI-compatible, Offline Bilingual), and an **Android 16 / Realme 15T VM Engine Optimizer**.
+**Lightweight real Linux terminal bundled inside a single Android APK** — featuring a **Kalidroid-inspired Tactical Field HUD (`A_ AbimuxAI HUD`)**, a **Voice Assistant (Hindi/English STT + TTS + safe 3s auto-run)**, **multi-provider AI alternatives to Gemini** (Groq, OpenRouter, Ollama Local, OpenAI-compatible, Offline Bilingual), and an **Android 16 / Realme 15T VM Engine Optimizer**.
 
-> Built on top of [termux/termux-app](https://github.com/termux/termux-app) (`v0.118.3`, GPLv3). Keeps `applicationId = "com.termux"` and `targetSdkVersion = 28` so all official Termux bootstrap binaries run natively on Android 7–16+.
+> Powered by [termux/termux-app](https://github.com/termux/termux-app) (`v0.118.3`, GPLv3). Keeps `applicationId = "com.termux"` and `targetSdkVersion = 28` so all official Termux bootstrap binaries run natively on Android 7–16+.
 
 ---
 
-## 🎙️ Voice AI & Gemini Alternatives (`v3.1`)
+## 🎙️ Voice AI & Gemini Alternatives (`v3.2`)
 
 Tap **`MIC`** directly on the terminal quick bar or inside the **`AI`** tab to speak commands in **Hindi, Hinglish, or English**:
 - **Live Speech-to-Text (`SpeechRecognizer` + `RecognizerIntent` fallback)** with `HI/EN` (`hi-IN`) and `EN` (`en-IN`) modes
@@ -22,9 +22,9 @@ Tap **`MIC`** directly on the terminal quick bar or inside the **`AI`** tab to s
 
 ---
 
-## 🆚 Kalidroid vs Termux AI v3.1
+## 🆚 Kalidroid vs Abimux AI v3.2
 
-| Feature | Kalidroid (QEMU/AVF VM) | Termux AI v3.1 (HUD + Voice AI) |
+| Feature | Kalidroid (QEMU/AVF VM) | Abimux AI v3.2 (HUD + Voice AI) |
 |---|---|---|
 | **APK + Rootfs Size** | ~373 MB APK + ~971 MB rootfs (2+ GB storage) | **~35 MB APK** (fast install, instant start) |
 | **Linux Environment** | Single Kali Linux ARM64 VM | Native Termux + **5 Rootless PRoot Distros** (Ubuntu 24.04, Debian 12, Alpine, Fedora, Arch) |
@@ -46,10 +46,10 @@ Your **Realme 15T** runs **MediaTek Dimensity 6400 Max** (`2× Cortex-A76 + 6× 
 
 Inside **`HUD` → Android 16 / Realme VM Engine Tuner**:
 1. Tap **`Developer Options`** → turn ON **"Disable child process restrictions"**.
-2. Tap **`Battery / App Info`** → set Battery to **Allow background activity / Unrestricted**, and lock Termux AI in Recents.
+2. Tap **`Battery / App Info`** → set Battery to **Allow background activity / Unrestricted**, and lock Abimux AI in Recents.
 3. Tap **`Wake Lock`** before running long servers/builds/VMs.
 4. For **fastest zero-crash Linux**, use **`PRoot-Distro`** (or **`PRoot Safe Mode`** with `PROOT_NO_SECCOMP=1` if a child process hangs on Android 16).
-5. When using **QEMU**, Termux AI auto-tunes safe flags for your phone:
+5. When using **QEMU**, Abimux AI auto-tunes safe flags for your phone:
    ```bash
    qemu-system-aarch64 -machine virt -cpu cortex-a57 -smp 2 -m 2048M -accel tcg,thread=multi,tb-size=256 -nographic
    ```
@@ -69,8 +69,8 @@ Inside **`HUD` → Android 16 / Realme VM Engine Tuner**:
 
 ## 📦 Installation & "App not installed" Troubleshooting
 
-- **Recommended APK:** **`arm64-v8a`** (~35 MB) for modern phones (including **Realme 15T**); `armeabi-v7a` for older 32-bit phones; `universal` for emulators.
-- **`v3.1.0-ai` compatibility:** `versionCode 1400`, **v2 + v3 APK signing**, and **16KB (`0x4000`) ELF page alignment** for Android 15/16.
+- **Recommended APK:** **`abimux-ai_v3.2.0-ai_arm64-v8a.apk`** (~35 MB) for modern phones (including **Realme 15T**); `armeabi-v7a` for older 32-bit phones; `universal` for emulators.
+- **`v3.2.0-ai` compatibility:** `versionCode 1500`, **v2 + v3 APK signing**, and **16KB (`0x4000`) ELF page alignment** for Android 15/16.
 - **If Android shows "App not installed":** Completely uninstall any existing **Termux** (Play Store / F-Droid) **AND** any plugins (`Termux:API`, `Termux:Boot`, `Termux:Styling`, `Termux:Widget`, `Termux:Float`, `Termux:Tasker`) sharing `android:sharedUserId="com.termux"` first, because Android rejects signature mismatches silently.
 
 ---
@@ -79,7 +79,7 @@ Inside **`HUD` → Android 16 / Realme VM Engine Tuner**:
 
 ```bash
 gradle :app:downloadBootstraps
-TERMUX_APK_VERSION_TAG=v3.1.0-ai gradle :app:assembleDebug :app:testDebugUnitTest --tests "com.termux.app.ai.TermuxAiEngineTest"
+TERMUX_APK_VERSION_TAG=v3.2.0-ai gradle :app:assembleDebug :app:testDebugUnitTest --tests "com.termux.app.ai.TermuxAiEngineTest"
 ```
 
 ## ⚖️ License
