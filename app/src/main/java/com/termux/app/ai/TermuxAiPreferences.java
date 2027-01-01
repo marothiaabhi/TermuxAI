@@ -16,7 +16,7 @@ import java.util.UUID;
 public final class TermuxAiPreferences {
 
     private static final String PREFS_NAME = "termux_ai_prefs";
-    private static final String KEY_AI_MODE = "ai_mode"; // auto, offline, gemini, openai
+    private static final String KEY_AI_MODE = "ai_mode"; // auto, offline, gemini, groq, openrouter, ollama, openai
     private static final String KEY_GEMINI_KEY = "gemini_api_key";
     private static final String KEY_GEMINI_MODEL = "gemini_model";
     private static final String KEY_OPENAI_URL = "openai_base_url";
@@ -27,6 +27,9 @@ public final class TermuxAiPreferences {
     private static final String KEY_CONFIRM_DANGER = "confirm_danger";
     private static final String KEY_AUTO_INSTALL_DL = "auto_install_dl";
     private static final String KEY_OPEN_HUD_ON_START = "open_hud_on_start";
+    private static final String KEY_VOICE_LANG = "voice_lang";
+    private static final String KEY_VOICE_TTS = "voice_tts_enabled";
+    private static final String KEY_VOICE_AUTO_RUN = "voice_auto_run";
     private static final String KEY_CUSTOM_MACROS = "custom_macros_json";
     private static final String KEY_ACTIVITY_LOG = "activity_log_json";
     private static final int MAX_ACTIVITY_LOG = 50;
@@ -34,12 +37,25 @@ public final class TermuxAiPreferences {
     public static final String MODE_AUTO = "auto";
     public static final String MODE_OFFLINE = "offline";
     public static final String MODE_GEMINI = "gemini";
+    public static final String MODE_GROQ = "groq";
+    public static final String MODE_OPENROUTER = "openrouter";
+    public static final String MODE_OLLAMA = "ollama";
     public static final String MODE_OPENAI = "openai";
 
     public static final String DEFAULT_DOWNLOAD_DIR = "/sdcard/Download/TermuxAI";
     public static final String DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
     public static final String DEFAULT_OPENAI_URL = "https://api.openai.com/v1";
     public static final String DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
+
+    public static final String GROQ_BASE_URL = "https://api.groq.com/openai/v1";
+    public static final String GROQ_DEFAULT_MODEL = "llama-3.3-70b-versatile";
+    public static final String OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
+    public static final String OPENROUTER_DEFAULT_MODEL = "meta-llama/llama-3.3-70b-instruct:free";
+    public static final String OLLAMA_BASE_URL = "http://127.0.0.1:11434/v1";
+    public static final String OLLAMA_DEFAULT_MODEL = "qwen2.5-coder:3b";
+
+    public static final String VOICE_LANG_HI = "hi-IN";
+    public static final String VOICE_LANG_EN = "en-IN";
 
     private final SharedPreferences mPrefs;
 
@@ -137,6 +153,31 @@ public final class TermuxAiPreferences {
 
     public void setOpenHudOnStart(boolean open) {
         mPrefs.edit().putBoolean(KEY_OPEN_HUD_ON_START, open).apply();
+    }
+
+    public String getVoiceLang() {
+        String v = mPrefs.getString(KEY_VOICE_LANG, VOICE_LANG_HI).trim();
+        return v.isEmpty() ? VOICE_LANG_HI : v;
+    }
+
+    public void setVoiceLang(String lang) {
+        mPrefs.edit().putString(KEY_VOICE_LANG, lang == null || lang.trim().isEmpty() ? VOICE_LANG_HI : lang.trim()).apply();
+    }
+
+    public boolean isVoiceTtsEnabled() {
+        return mPrefs.getBoolean(KEY_VOICE_TTS, true);
+    }
+
+    public void setVoiceTtsEnabled(boolean enabled) {
+        mPrefs.edit().putBoolean(KEY_VOICE_TTS, enabled).apply();
+    }
+
+    public boolean isVoiceAutoRunEnabled() {
+        return mPrefs.getBoolean(KEY_VOICE_AUTO_RUN, false);
+    }
+
+    public void setVoiceAutoRunEnabled(boolean enabled) {
+        mPrefs.edit().putBoolean(KEY_VOICE_AUTO_RUN, enabled).apply();
     }
 
     public List<TermuxAiModels.CustomMacro> getCustomMacros() {

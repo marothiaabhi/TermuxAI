@@ -1,5 +1,6 @@
 package com.termux.app.ai;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
@@ -8,6 +9,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -22,6 +24,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
 import android.provider.Settings;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -68,15 +74,18 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Termux AI v3.0 — Tactical Field HUD inspired by Kalidroid's HUD interface.
- * Palette extracted for an authentic dark tactical terminal console:
- *   BG: #0C0F11 | Surface: #12181A | Card: #161D1F | Well: #141A22
- *   Border: #1D2426 | Active Border: #4A5F56 | Mint: #5FF0A8 | Cyan: #00F0FF
+ * Termux AI v3.1 — Tactical Field HUD inspired by Kalidroid's HUD interface,
+ * with Voice Assistant (STT + TTS + safe 3s auto-run) and multi-provider AI
+ * (Offline Bilingual, Gemini, Groq, OpenRouter, Ollama Local, OpenAI-compatible).
  */
 public class TermuxAiHubActivity extends Activity {
 
     public static final String EXTRA_INITIAL_TAB = "extra_initial_tab";
     public static final String EXTRA_PREFILL_PROMPT = "extra_prefill_prompt";
+    public static final String EXTRA_AUTO_LISTEN = "extra_auto_listen";
+
+    private static final int REQ_RECORD_AUDIO = 4101;
+    private static final int REQ_SPEECH_INTENT = 4102;
 
     // Primary Kalidroid-style HUD tabs
     public static final int TAB_HUD = 0;
@@ -153,11 +162,26 @@ public class TermuxAiHubActivity extends Activity {
     private TextView mDlPreviewText;
     private LinearLayout mDlModeChipsLayout;
 
-    // AI Copilot state
+    // AI Copilot & Voice Assistant state
     private final List<ChatMessage> mChatMessages = new ArrayList<>();
     private LinearLayout mChatListLayout;
     private ScrollView mChatScrollView;
     private EditText mChatInput;
+    private LinearLayout mAiProviderChipsLayout;
+    private LinearLayout mVoiceControlRow;
+    private LinearLayout mVoiceStatusBanner;
+    private TextView mVoiceStatusText;
+    private LinearLayout mAutoRunActionRow;
+    private Button mMicButton;
+
+    private SpeechRecognizer mSpeechRecognizer;
+    private boolean mIsListening = false;
+    private TextToSpeech mTts;
+    private boolean mTtsReady = false;
+    private String mPendingSpeech;
+    private Runnable mAutoRunRunnable;
+    private AiCommandSuggestion mPendingAutoRunCmd;
+    private int mAutoRunSecondsLeft = 0;
 
     // Macros state
     private LinearLayout mMacrosListLayout;
@@ -174,13 +198,13 @@ public class TermuxAiHubActivity extends Activity {
 
         mChatMessages.add(new ChatMessage(
             false,
-            "TermuxAI Copilot ready. Hindi, Hinglish ya English me task likho — jaise \"python setup\", koi bhi URL paste karo, ya FIX ERROR dabao.",
+            "TermuxAI Voice Copilot ready. MIC dabao aur Hindi/English me bolo (jaise \"python install karo\", \"battery status\", \"speed test\"), koi bhi URL paste karo, ya FIX ERROR dabao.",
             Arrays.asList(
                 new AiCommandSuggestion("FULL SETUP", "termux-setup-storage; sleep 1; DEBIAN_FRONTEND=noninteractive pkg update -y && pkg install -y curl wget git python nano unzip"),
                 new AiCommandSuggestion("DOWNLOADER PACK", "pkg update -y && pkg install -y python ffmpeg aria2 curl wget git && pip install -U yt-dlp gallery-dl")
             ),
             false,
-            hasLiveAi() ? "LIVE AI" : "OFFLINE AI"
+            getActiveAiBadge()
         ));
 
         setContentView(buildRootLayout());
@@ -191,7 +215,10 @@ public class TermuxAiHubActivity extends Activity {
         String prefill = getIntent() != null ? getIntent().getStringExtra(EXTRA_PREFILL_PROMPT) : null;
         if (prefill != null && !prefill.trim().isEmpty()) {
             switchTab(TAB_AI);
-            sendAiPrompt(prefill);
+            sendAiPrompt(prefill, false);
+        } else if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_AUTO_LISTEN, false)) {
+            switchTab(TAB_AI);
+            mUiHandler.postDelayed(this::startVoiceInput, 250);
         }
 
         mUiHandler.post(mUptimeTicker);
@@ -200,13 +227,67 @@ public class TermuxAiHubActivity extends Activity {
     @Override
     protected void onDestroy() {
         mUiHandler.removeCallbacks(mUptimeTicker);
+        cancelAutoRun();
+        stopAndDestroyRecognizer();
+        if (mTts != null) {
+            try {
+                mTts.stop();
+                mTts.shutdown();
+            } catch (Exception ignored) {}
+            mTts = null;
+        }
         super.onDestroy();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_RECORD_AUDIO) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startVoiceInput();
+            } else {
+                toast("Mic permission required for voice commands");
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_SPEECH_INTENT && resultCode == RESULT_OK && data != null) {
+            ArrayList<String> results = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (results != null && !results.isEmpty()) {
+                handleSpokenPrompt(results.get(0));
+            }
+        }
     }
 
     private boolean hasLiveAi() {
         String mode = mPrefs.getAiMode();
         if (TermuxAiPreferences.MODE_OFFLINE.equals(mode)) return false;
-        return !mPrefs.getGeminiApiKey().isEmpty() || !mPrefs.getOpenAiApiKey().isEmpty();
+        if (TermuxAiPreferences.MODE_OLLAMA.equals(mode)) return true;
+        return !mPrefs.getGeminiApiKey().isEmpty()
+            || !mPrefs.getOpenAiApiKey().isEmpty()
+            || TermuxAiEngine.isLocalEndpoint(mPrefs.getOpenAiBaseUrl());
+    }
+
+    private String getActiveAiBadge() {
+        String mode = mPrefs.getAiMode();
+        if (TermuxAiPreferences.MODE_OFFLINE.equals(mode)) return "OFFLINE AI";
+        if (TermuxAiPreferences.MODE_GEMINI.equals(mode)) return mPrefs.getGeminiApiKey().isEmpty() ? "OFFLINE AI" : "GEMINI AI";
+        if (TermuxAiPreferences.MODE_GROQ.equals(mode)) return mPrefs.getOpenAiApiKey().isEmpty() ? "OFFLINE AI" : "GROQ AI";
+        if (TermuxAiPreferences.MODE_OPENROUTER.equals(mode)) return mPrefs.getOpenAiApiKey().isEmpty() ? "OFFLINE AI" : "OPENROUTER AI";
+        if (TermuxAiPreferences.MODE_OLLAMA.equals(mode)) return "OLLAMA LOCAL";
+        if (TermuxAiPreferences.MODE_OPENAI.equals(mode)) {
+            return (!mPrefs.getOpenAiApiKey().isEmpty() || TermuxAiEngine.isLocalEndpoint(mPrefs.getOpenAiBaseUrl()))
+                ? TermuxAiEngine.inferProviderTag(mPrefs.getOpenAiBaseUrl()).toUpperCase(Locale.ROOT)
+                : "OFFLINE AI";
+        }
+        if (!mPrefs.getGeminiApiKey().isEmpty()) return "GEMINI AI";
+        if (!mPrefs.getOpenAiApiKey().isEmpty() || TermuxAiEngine.isLocalEndpoint(mPrefs.getOpenAiBaseUrl())) {
+            return TermuxAiEngine.inferProviderTag(mPrefs.getOpenAiBaseUrl()).toUpperCase(Locale.ROOT);
+        }
+        return "OFFLINE AI";
     }
 
     private View buildRootLayout() {
@@ -324,8 +405,20 @@ public class TermuxAiHubActivity extends Activity {
 
     private void switchTab(int tab) {
         if (tab < 0 || tab >= mSegButtons.size()) tab = TAB_HUD;
+        if (mCurrentTab == TAB_AI && tab != TAB_AI) {
+            stopAndDestroyRecognizer();
+            cancelAutoRun();
+        }
         mCurrentTab = tab;
         mUptimeText = null;
+        if (tab != TAB_AI) {
+            mAiProviderChipsLayout = null;
+            mVoiceControlRow = null;
+            mVoiceStatusBanner = null;
+            mVoiceStatusText = null;
+            mAutoRunActionRow = null;
+            mMicButton = null;
+        }
         mContentContainer.removeAllViews();
 
         for (int i = 0; i < mSegButtons.size(); i++) {
@@ -1374,34 +1467,56 @@ public class TermuxAiHubActivity extends Activity {
         return card;
     }
 
-    // ==================== TAB 4: AI COPILOT CONSOLE ====================
+    // ==================== TAB 4: AI VOICE COPILOT CONSOLE ====================
     private View buildAiTab() {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
 
-        HorizontalScrollView hsv = new HorizontalScrollView(this);
-        hsv.setHorizontalScrollBarEnabled(false);
-        LinearLayout chips = new LinearLayout(this);
-        chips.setOrientation(LinearLayout.HORIZONTAL);
-        chips.setPadding(dp(12), dp(8), dp(12), dp(6));
+        // 1) Multi-provider selector strip (Gemini alternatives!)
+        HorizontalScrollView pHsv = new HorizontalScrollView(this);
+        pHsv.setHorizontalScrollBarEnabled(false);
+        pHsv.setBackgroundColor(COL_SURFACE);
+        mAiProviderChipsLayout = new LinearLayout(this);
+        mAiProviderChipsLayout.setOrientation(LinearLayout.HORIZONTAL);
+        mAiProviderChipsLayout.setPadding(dp(12), dp(8), dp(12), dp(4));
+        pHsv.addView(mAiProviderChipsLayout);
+        wrap.addView(pHsv);
+        renderAiProviderChips();
 
-        TextView fixBtn = createChip("FIX ERROR", true, COL_AMBER);
-        fixBtn.setOnClickListener(v -> {
-            String transcript = TermuxActivity.getLastTerminalTranscript(40);
-            sendAiPrompt((transcript == null || transcript.trim().isEmpty())
-                ? "Fix common Termux dpkg apt errors"
-                : "Fix this Termux error:\n" + transcript);
-        });
-        chips.addView(fixBtn);
+        // 2) Voice control toggles + quick prompts
+        HorizontalScrollView vHsv = new HorizontalScrollView(this);
+        vHsv.setHorizontalScrollBarEnabled(false);
+        mVoiceControlRow = new LinearLayout(this);
+        mVoiceControlRow.setOrientation(LinearLayout.HORIZONTAL);
+        mVoiceControlRow.setPadding(dp(12), dp(4), dp(12), dp(6));
+        vHsv.addView(mVoiceControlRow);
+        wrap.addView(vHsv);
+        renderVoiceControlRow();
 
-        for (String qp : new String[]{"python setup", "node js setup", "youtube mp3", "speed test", "server 8080", "my ip", "ssh start", "clean cache"}) {
-            TextView ch = createChip(qp.toUpperCase(Locale.ROOT), false, COL_MINT);
-            ch.setOnClickListener(v -> sendAiPrompt(qp));
-            chips.addView(ch);
-        }
-        hsv.addView(chips);
-        wrap.addView(hsv);
+        // 3) Live Voice Listening / 3s Safe Auto-Run Countdown Banner
+        mVoiceStatusBanner = new LinearLayout(this);
+        mVoiceStatusBanner.setOrientation(LinearLayout.VERTICAL);
+        mVoiceStatusBanner.setBackground(roundRect(Color.parseColor("#0F2329"), COL_CYAN, 6, 1));
+        mVoiceStatusBanner.setPadding(dp(11), dp(8), dp(11), dp(8));
+        LinearLayout.LayoutParams bLp = matchWrap();
+        bLp.setMargins(dp(12), 0, dp(12), dp(6));
+        mVoiceStatusBanner.setLayoutParams(bLp);
+        mVoiceStatusBanner.setVisibility(View.GONE);
 
+        mVoiceStatusText = new TextView(this);
+        mVoiceStatusText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        mVoiceStatusText.setTextColor(COL_CYAN);
+        mVoiceStatusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        mVoiceStatusBanner.addView(mVoiceStatusText);
+
+        mAutoRunActionRow = new LinearLayout(this);
+        mAutoRunActionRow.setOrientation(LinearLayout.HORIZONTAL);
+        mAutoRunActionRow.setPadding(0, dp(6), 0, 0);
+        mAutoRunActionRow.setVisibility(View.GONE);
+        mVoiceStatusBanner.addView(mAutoRunActionRow);
+        wrap.addView(mVoiceStatusBanner);
+
+        // 4) Chat ScrollView
         mChatScrollView = new ScrollView(this);
         mChatScrollView.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         mChatListLayout = new LinearLayout(this);
@@ -1411,13 +1526,23 @@ public class TermuxAiHubActivity extends Activity {
         wrap.addView(mChatScrollView);
         renderChatMessages();
 
+        // 5) Input bar with prominent MIC voice button + SEND button
         LinearLayout inputBar = new LinearLayout(this);
         inputBar.setOrientation(LinearLayout.HORIZONTAL);
         inputBar.setGravity(Gravity.CENTER_VERTICAL);
         inputBar.setBackgroundColor(COL_SURFACE);
         inputBar.setPadding(dp(10), dp(8), dp(10), dp(8));
 
-        mChatInput = createStyledInput("└─$ ask AI or paste URL...");
+        mMicButton = createTacticalButton("MIC", Color.parseColor("#0F2329"), COL_CYAN, COL_CYAN);
+        mMicButton.setLayoutParams(new LinearLayout.LayoutParams(dp(56), dp(42)));
+        mMicButton.setOnClickListener(v -> {
+            if (mIsListening) stopAndDestroyRecognizer();
+            else startVoiceInput();
+        });
+        inputBar.addView(mMicButton);
+        inputBar.addView(horizontalGap(6));
+
+        mChatInput = createStyledInput("└─$ bolo ya type karo / paste URL...");
         mChatInput.setMaxLines(3);
         mChatInput.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         inputBar.addView(mChatInput);
@@ -1425,12 +1550,12 @@ public class TermuxAiHubActivity extends Activity {
 
         Button sendBtn = createTacticalButton("SEND ▶", COL_MINT, COL_DARK_TXT, COL_MINT);
         sendBtn.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)));
-        sendBtn.setPadding(dp(14), 0, dp(14), 0);
+        sendBtn.setPadding(dp(13), 0, dp(13), 0);
         sendBtn.setOnClickListener(v -> {
             String txt = mChatInput.getText().toString().trim();
             if (!txt.isEmpty()) {
                 mChatInput.setText("");
-                sendAiPrompt(txt);
+                sendAiPrompt(txt, false);
             }
         });
         inputBar.addView(sendBtn);
@@ -1438,16 +1563,336 @@ public class TermuxAiHubActivity extends Activity {
         return wrap;
     }
 
-    private void sendAiPrompt(String prompt) {
-        mChatMessages.add(new ChatMessage(true, prompt, null, false, "operator@android"));
-        ChatMessage loadingMsg = new ChatMessage(false, "processing...", null, true, "ai@termux");
+    private void renderAiProviderChips() {
+        if (mAiProviderChipsLayout == null) return;
+        mAiProviderChipsLayout.removeAllViews();
+        String cur = mPrefs.getAiMode();
+        String[][] providers = {
+            {TermuxAiPreferences.MODE_AUTO, "AUTO (" + getActiveAiBadge() + ")"},
+            {TermuxAiPreferences.MODE_OFFLINE, "OFFLINE"},
+            {TermuxAiPreferences.MODE_GEMINI, "GEMINI"},
+            {TermuxAiPreferences.MODE_GROQ, "GROQ"},
+            {TermuxAiPreferences.MODE_OPENROUTER, "OPENROUTER"},
+            {TermuxAiPreferences.MODE_OLLAMA, "OLLAMA LOCAL"}
+        };
+        for (String[] p : providers) {
+            boolean active = p[0].equals(cur);
+            int accent = TermuxAiPreferences.MODE_GROQ.equals(p[0]) ? COL_AMBER
+                : TermuxAiPreferences.MODE_OPENROUTER.equals(p[0]) ? COL_PURPLE
+                : TermuxAiPreferences.MODE_OLLAMA.equals(p[0]) ? COL_CYAN
+                : COL_MINT;
+            TextView ch = createChip(p[1], active, accent);
+            ch.setOnClickListener(v -> {
+                mPrefs.setAiMode(p[0]);
+                renderAiProviderChips();
+                if (TermuxAiPreferences.MODE_GROQ.equals(p[0]) && mPrefs.getOpenAiApiKey().isEmpty()) {
+                    toast("Add free Groq key in System tab");
+                } else if (TermuxAiPreferences.MODE_OPENROUTER.equals(p[0]) && mPrefs.getOpenAiApiKey().isEmpty()) {
+                    toast("Add free OpenRouter key in System tab");
+                } else if (TermuxAiPreferences.MODE_GEMINI.equals(p[0]) && mPrefs.getGeminiApiKey().isEmpty()) {
+                    toast("Add Gemini key in System tab");
+                } else if (TermuxAiPreferences.MODE_OLLAMA.equals(p[0])) {
+                    toast("Ollama Local mode (no key needed)");
+                }
+            });
+            mAiProviderChipsLayout.addView(ch);
+        }
+    }
+
+    private void renderVoiceControlRow() {
+        if (mVoiceControlRow == null) return;
+        mVoiceControlRow.removeAllViews();
+
+        boolean isHi = TermuxAiPreferences.VOICE_LANG_HI.equals(mPrefs.getVoiceLang());
+        TextView langChip = createChip(isHi ? "LANG: HI/EN" : "LANG: EN", false, COL_CYAN);
+        langChip.setOnClickListener(v -> {
+            mPrefs.setVoiceLang(isHi ? TermuxAiPreferences.VOICE_LANG_EN : TermuxAiPreferences.VOICE_LANG_HI);
+            renderVoiceControlRow();
+        });
+        mVoiceControlRow.addView(langChip);
+
+        boolean ttsOn = mPrefs.isVoiceTtsEnabled();
+        TextView ttsChip = createChip(ttsOn ? "TTS: ON" : "TTS: OFF", ttsOn, COL_CYAN);
+        ttsChip.setOnClickListener(v -> {
+            mPrefs.setVoiceTtsEnabled(!ttsOn);
+            if (ttsOn && mTts != null) {
+                try { mTts.stop(); } catch (Exception ignored) {}
+            }
+            renderVoiceControlRow();
+        });
+        mVoiceControlRow.addView(ttsChip);
+
+        boolean autoRun = mPrefs.isVoiceAutoRunEnabled();
+        TextView arChip = createChip(autoRun ? "AUTO-RUN: 3S" : "AUTO-RUN: OFF", autoRun, COL_AMBER);
+        arChip.setOnClickListener(v -> {
+            mPrefs.setVoiceAutoRunEnabled(!autoRun);
+            renderVoiceControlRow();
+            toast(!autoRun ? "Safe single voice command will auto-run after 3s countdown" : "Manual tap required to run voice commands");
+        });
+        mVoiceControlRow.addView(arChip);
+
+        TextView fixBtn = createChip("FIX ERROR", true, COL_AMBER);
+        fixBtn.setOnClickListener(v -> {
+            String transcript = TermuxActivity.getLastTerminalTranscript(40);
+            sendAiPrompt((transcript == null || transcript.trim().isEmpty())
+                ? "Fix common Termux dpkg apt errors"
+                : "Fix this Termux error:\n" + transcript, false);
+        });
+        mVoiceControlRow.addView(fixBtn);
+
+        for (String qp : new String[]{"python setup", "battery status", "speed test", "open ubuntu", "server 8080", "my ip", "clean cache"}) {
+            TextView ch = createChip(qp.toUpperCase(Locale.ROOT), false, COL_MINT);
+            ch.setOnClickListener(v -> sendAiPrompt(qp, false));
+            mVoiceControlRow.addView(ch);
+        }
+    }
+
+    private void startVoiceInput() {
+        cancelAutoRun();
+        if (mTts != null) {
+            try { mTts.stop(); } catch (Exception ignored) {}
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_RECORD_AUDIO);
+            return;
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            launchSpeechIntentFallback();
+            return;
+        }
+        stopAndDestroyRecognizer();
+        try {
+            mSpeechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            mSpeechRecognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle params) {
+                    mIsListening = true;
+                    updateMicUi(true, "● LISTENING (" + (TermuxAiPreferences.VOICE_LANG_HI.equals(mPrefs.getVoiceLang()) ? "HI/EN" : "EN") + ") — Bolo command...");
+                }
+                @Override public void onBeginningOfSpeech() {}
+                @Override public void onRmsChanged(float rmsdB) {}
+                @Override public void onBufferReceived(byte[] buffer) {}
+                @Override public void onEndOfSpeech() {
+                    updateMicUi(true, "● PROCESSING SPEECH...");
+                }
+                @Override public void onError(int error) {
+                    mIsListening = false;
+                    updateMicUi(false, null);
+                    String msg;
+                    switch (error) {
+                        case SpeechRecognizer.ERROR_NO_MATCH: msg = "Kuch sunai nahi diya — dubara MIC dabao"; break;
+                        case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: msg = "Voice timeout — MIC dabakar bolo"; break;
+                        case SpeechRecognizer.ERROR_NETWORK:
+                        case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: msg = "Speech network error — internet check karo"; break;
+                        case SpeechRecognizer.ERROR_AUDIO: msg = "Mic busy ya audio error"; break;
+                        default: msg = "Voice error (" + error + ")"; break;
+                    }
+                    toast(msg);
+                    stopAndDestroyRecognizer();
+                }
+                @Override public void onResults(Bundle results) {
+                    mIsListening = false;
+                    updateMicUi(false, null);
+                    ArrayList<String> matches = results != null
+                        ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
+                    stopAndDestroyRecognizer();
+                    if (matches != null && !matches.isEmpty() && !matches.get(0).trim().isEmpty()) {
+                        handleSpokenPrompt(matches.get(0));
+                    }
+                }
+                @Override public void onPartialResults(Bundle partialResults) {
+                    ArrayList<String> matches = partialResults != null
+                        ? partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
+                    if (matches != null && !matches.isEmpty() && mChatInput != null) {
+                        mChatInput.setText(matches.get(0));
+                        mChatInput.setSelection(mChatInput.getText().length());
+                    }
+                }
+                @Override public void onEvent(int eventType, Bundle params) {}
+            });
+
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, mPrefs.getVoiceLang());
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Termux command bolo...");
+            mSpeechRecognizer.startListening(intent);
+        } catch (Exception e) {
+            stopAndDestroyRecognizer();
+            launchSpeechIntentFallback();
+        }
+    }
+
+    private void launchSpeechIntentFallback() {
+        try {
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, mPrefs.getVoiceLang());
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Termux command bolo...");
+            startActivityForResult(intent, REQ_SPEECH_INTENT);
+        } catch (Exception e) {
+            toast("Speech recognizer available nahi hai. Google Voice Typing enable karo.");
+        }
+    }
+
+    private void stopAndDestroyRecognizer() {
+        mIsListening = false;
+        if (mSpeechRecognizer != null) {
+            try { mSpeechRecognizer.cancel(); } catch (Exception ignored) {}
+            try { mSpeechRecognizer.destroy(); } catch (Exception ignored) {}
+            mSpeechRecognizer = null;
+        }
+        updateMicUi(false, null);
+    }
+
+    private void updateMicUi(boolean listening, String statusMsg) {
+        if (mMicButton != null) {
+            mMicButton.setText(listening ? "STOP" : "MIC");
+            mMicButton.setTextColor(listening ? COL_DARK_TXT : COL_CYAN);
+            mMicButton.setBackground(roundRect(listening ? COL_RED : Color.parseColor("#0F2329"),
+                listening ? COL_RED : COL_CYAN, 4, 1));
+        }
+        if (mVoiceStatusBanner != null && mVoiceStatusText != null) {
+            if (listening && statusMsg != null) {
+                mVoiceStatusBanner.setBackground(roundRect(Color.parseColor("#0F2329"), COL_CYAN, 6, 1));
+                mVoiceStatusText.setTextColor(COL_CYAN);
+                mVoiceStatusText.setText(statusMsg);
+                if (mAutoRunActionRow != null) mAutoRunActionRow.setVisibility(View.GONE);
+                mVoiceStatusBanner.setVisibility(View.VISIBLE);
+            } else if (mPendingAutoRunCmd == null) {
+                mVoiceStatusBanner.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    private void handleSpokenPrompt(String spoken) {
+        if (spoken == null || spoken.trim().isEmpty()) return;
+        if (mChatInput != null) mChatInput.setText("");
+        sendAiPrompt(spoken.trim(), true);
+    }
+
+    private void speakReply(String rawText) {
+        if (!mPrefs.isVoiceTtsEnabled()) return;
+        String clean = TermuxAiEngine.cleanSpeechText(rawText);
+        if (clean.isEmpty()) return;
+        if (mTts == null) {
+            mPendingSpeech = clean;
+            mTts = new TextToSpeech(this, status -> {
+                if (status == TextToSpeech.SUCCESS && mTts != null) {
+                    Locale target = TermuxAiPreferences.VOICE_LANG_HI.equals(mPrefs.getVoiceLang())
+                        ? new Locale("hi", "IN") : new Locale("en", "IN");
+                    int res = mTts.setLanguage(target);
+                    if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        mTts.setLanguage(Locale.ENGLISH);
+                    }
+                    mTtsReady = true;
+                    if (mPendingSpeech != null) {
+                        String toSpeak = mPendingSpeech;
+                        mPendingSpeech = null;
+                        mTts.speak(toSpeak, TextToSpeech.QUEUE_FLUSH, null, "termux_ai_reply");
+                    }
+                }
+            });
+            return;
+        }
+        if (mTtsReady) {
+            Locale target = TermuxAiPreferences.VOICE_LANG_HI.equals(mPrefs.getVoiceLang())
+                ? new Locale("hi", "IN") : new Locale("en", "IN");
+            int res = mTts.setLanguage(target);
+            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                mTts.setLanguage(Locale.ENGLISH);
+            }
+            mTts.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "termux_ai_reply");
+        } else {
+            mPendingSpeech = clean;
+        }
+    }
+
+    private void startAutoRunCountdown(AiCommandSuggestion cmd) {
+        cancelAutoRun();
+        mPendingAutoRunCmd = cmd;
+        mAutoRunSecondsLeft = 3;
+
+        if (mVoiceStatusBanner == null || mVoiceStatusText == null || mAutoRunActionRow == null) return;
+        mVoiceStatusBanner.setBackground(roundRect(Color.parseColor("#241F10"), COL_AMBER, 6, 1));
+        mVoiceStatusText.setTextColor(COL_AMBER);
+        mVoiceStatusBanner.setVisibility(View.VISIBLE);
+
+        mAutoRunActionRow.removeAllViews();
+        Button runNow = createTacticalButton("▶ RUN NOW", COL_MINT, COL_DARK_TXT, COL_MINT);
+        runNow.setLayoutParams(new LinearLayout.LayoutParams(0, dp(32), 1f));
+        runNow.setOnClickListener(v -> {
+            AiCommandSuggestion c = mPendingAutoRunCmd;
+            cancelAutoRun();
+            if (c != null) confirmAndExecute(c.label, c.command, true);
+        });
+        mAutoRunActionRow.addView(runNow);
+        mAutoRunActionRow.addView(horizontalGap(6));
+
+        Button cancel = createTacticalButton("CANCEL", COL_WELL, COL_RED, COL_BORDER);
+        cancel.setLayoutParams(new LinearLayout.LayoutParams(0, dp(32), 1f));
+        cancel.setOnClickListener(v -> {
+            cancelAutoRun();
+            toast("Auto-run cancelled");
+        });
+        mAutoRunActionRow.addView(cancel);
+        mAutoRunActionRow.setVisibility(View.VISIBLE);
+
+        mAutoRunRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (mPendingAutoRunCmd == null) return;
+                if (mAutoRunSecondsLeft <= 0) {
+                    AiCommandSuggestion c = mPendingAutoRunCmd;
+                    cancelAutoRun();
+                    confirmAndExecute(c.label, c.command, true);
+                    return;
+                }
+                if (mVoiceStatusText != null) {
+                    mVoiceStatusText.setText("AUTO-RUN IN " + mAutoRunSecondsLeft + "s: " + mPendingAutoRunCmd.label + "\n└─$ " + mPendingAutoRunCmd.command);
+                }
+                mAutoRunSecondsLeft--;
+                mUiHandler.postDelayed(this, 1000);
+            }
+        };
+        mUiHandler.post(mAutoRunRunnable);
+    }
+
+    private void cancelAutoRun() {
+        if (mAutoRunRunnable != null) {
+            mUiHandler.removeCallbacks(mAutoRunRunnable);
+            mAutoRunRunnable = null;
+        }
+        mPendingAutoRunCmd = null;
+        if (mAutoRunActionRow != null) mAutoRunActionRow.setVisibility(View.GONE);
+        if (mVoiceStatusBanner != null && !mIsListening) mVoiceStatusBanner.setVisibility(View.GONE);
+    }
+
+    private int mAiRequestSeq = 0;
+
+    private void sendAiPrompt(String prompt, boolean fromVoice) {
+        cancelAutoRun();
+        final int reqId = ++mAiRequestSeq;
+        final boolean shouldSpeak = fromVoice;
+        final boolean shouldAutoRun = fromVoice && mPrefs.isVoiceAutoRunEnabled();
+        mChatMessages.add(new ChatMessage(true, (fromVoice ? "[VOICE] " : "") + prompt, null, false, "operator@android"));
+        ChatMessage loadingMsg = new ChatMessage(false, "processing...", null, true, getActiveAiBadge());
         mChatMessages.add(loadingMsg);
         renderChatMessages();
 
         TermuxAiEngine.ask(mPrefs, prompt, (text, commands, sourceTag) -> {
+            if (isFinishing() || isDestroyed()) return;
             mChatMessages.remove(loadingMsg);
             mChatMessages.add(new ChatMessage(false, text, commands, false, sourceTag.toUpperCase(Locale.ROOT)));
             renderChatMessages();
+            if (reqId == mAiRequestSeq && shouldSpeak) {
+                speakReply(text);
+            }
+            if (reqId == mAiRequestSeq && shouldAutoRun
+                    && TermuxAiEngine.shouldAutoRunVoiceCommand(mPrefs.isVoiceAutoRunEnabled(), commands)) {
+                startAutoRunCountdown(commands.get(0));
+            }
         });
     }
 
@@ -1565,7 +2010,18 @@ public class TermuxAiHubActivity extends Activity {
         sCard.setBackground(roundRect(COL_CARD, COL_BORDER_ACTIVE, 6, 1));
         sCard.setPadding(dp(12), dp(12), dp(12), dp(12));
 
-        sCard.addView(monoKicker("02 / AI & HUD CONFIGURATION", COL_PURPLE));
+        sCard.addView(monoKicker("02 / AI & VOICE CONFIGURATION", COL_PURPLE));
+
+        TextView presetLbl = fieldLbl("QUICK PROVIDER PRESETS (GEMINI ALTERNATIVES):");
+        sCard.addView(presetLbl);
+
+        HorizontalScrollView presetScroll = new HorizontalScrollView(this);
+        presetScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout presetRow = new LinearLayout(this);
+        presetRow.setOrientation(LinearLayout.HORIZONTAL);
+        presetRow.setPadding(0, dp(2), 0, dp(4));
+        presetScroll.addView(presetRow);
+        sCard.addView(presetScroll);
 
         sCard.addView(fieldLbl("GEMINI API KEY (LOCAL ONLY):"));
         EditText geminiKey = createStyledInput("AIza...");
@@ -1578,28 +2034,79 @@ public class TermuxAiHubActivity extends Activity {
         geminiModel.setText(mPrefs.getGeminiModel());
         sCard.addView(geminiModel);
 
-        sCard.addView(fieldLbl("OPENAI-COMPATIBLE BASE URL (OPTIONAL):"));
+        sCard.addView(fieldLbl("OPENAI-COMPATIBLE BASE URL (GROQ / OPENROUTER / OLLAMA):"));
         EditText oaiUrl = createStyledInput(TermuxAiPreferences.DEFAULT_OPENAI_URL);
         oaiUrl.setText(mPrefs.getOpenAiBaseUrl());
         sCard.addView(oaiUrl);
 
-        sCard.addView(fieldLbl("OPENAI-COMPATIBLE API KEY (OPTIONAL):"));
-        EditText oaiKey = createStyledInput("sk-...");
+        sCard.addView(fieldLbl("PROVIDER API KEY (OPTIONAL FOR OLLAMA LOCAL):"));
+        EditText oaiKey = createStyledInput("gsk-... / sk-or-... / sk-...");
         oaiKey.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         oaiKey.setText(mPrefs.getOpenAiApiKey());
         sCard.addView(oaiKey);
 
-        sCard.addView(fieldLbl("OPENAI-COMPATIBLE MODEL:"));
+        sCard.addView(fieldLbl("PROVIDER MODEL:"));
         EditText oaiModel = createStyledInput(TermuxAiPreferences.DEFAULT_OPENAI_MODEL);
         oaiModel.setText(mPrefs.getOpenAiModel());
         sCard.addView(oaiModel);
+
+        TextView groqChip = createChip("GROQ FREE", false, COL_AMBER);
+        groqChip.setOnClickListener(v -> {
+            oaiUrl.setText(TermuxAiPreferences.GROQ_BASE_URL);
+            oaiModel.setText(TermuxAiPreferences.GROQ_DEFAULT_MODEL);
+            mPrefs.setAiMode(TermuxAiPreferences.MODE_GROQ);
+            toast("Groq preset loaded! Free key at console.groq.com, then tap SAVE.");
+        });
+        presetRow.addView(groqChip);
+
+        TextView orChip = createChip("OPENROUTER FREE", false, COL_PURPLE);
+        orChip.setOnClickListener(v -> {
+            oaiUrl.setText(TermuxAiPreferences.OPENROUTER_BASE_URL);
+            oaiModel.setText(TermuxAiPreferences.OPENROUTER_DEFAULT_MODEL);
+            mPrefs.setAiMode(TermuxAiPreferences.MODE_OPENROUTER);
+            toast("OpenRouter free model preset loaded! Key at openrouter.ai, then tap SAVE.");
+        });
+        presetRow.addView(orChip);
+
+        TextView ollamaChip = createChip("OLLAMA LOCAL (NO KEY)", false, COL_CYAN);
+        ollamaChip.setOnClickListener(v -> {
+            oaiUrl.setText(TermuxAiPreferences.OLLAMA_BASE_URL);
+            oaiModel.setText(TermuxAiPreferences.OLLAMA_DEFAULT_MODEL);
+            oaiKey.setText("");
+            mPrefs.setAiMode(TermuxAiPreferences.MODE_OLLAMA);
+            toast("Ollama Local preset loaded (NO key needed)! Tap SAVE.");
+        });
+        presetRow.addView(ollamaChip);
+
+        TextView openaiChip = createChip("OPENAI DEFAULT", false, COL_MINT);
+        openaiChip.setOnClickListener(v -> {
+            oaiUrl.setText(TermuxAiPreferences.DEFAULT_OPENAI_URL);
+            oaiModel.setText(TermuxAiPreferences.DEFAULT_OPENAI_MODEL);
+            mPrefs.setAiMode(TermuxAiPreferences.MODE_OPENAI);
+            toast("OpenAI preset loaded. Add key & tap SAVE.");
+        });
+        presetRow.addView(openaiChip);
+
+        CheckBox voiceTtsCheck = new CheckBox(this);
+        voiceTtsCheck.setText("Speak AI replies out loud (Hindi/English TTS)");
+        voiceTtsCheck.setTextColor(COL_TEXT);
+        voiceTtsCheck.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        voiceTtsCheck.setChecked(mPrefs.isVoiceTtsEnabled());
+        voiceTtsCheck.setPadding(0, dp(8), 0, 0);
+        sCard.addView(voiceTtsCheck);
+
+        CheckBox voiceAutoRunCheck = new CheckBox(this);
+        voiceAutoRunCheck.setText("Auto-run single safe voice command (3s countdown)");
+        voiceAutoRunCheck.setTextColor(COL_TEXT);
+        voiceAutoRunCheck.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        voiceAutoRunCheck.setChecked(mPrefs.isVoiceAutoRunEnabled());
+        sCard.addView(voiceAutoRunCheck);
 
         CheckBox openHudCheck = new CheckBox(this);
         openHudCheck.setText("Open Kalidroid-style HUD on app launch");
         openHudCheck.setTextColor(COL_TEXT);
         openHudCheck.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         openHudCheck.setChecked(mPrefs.shouldOpenHudOnStart());
-        openHudCheck.setPadding(0, dp(8), 0, 0);
         sCard.addView(openHudCheck);
 
         CheckBox showBarCheck = new CheckBox(this);
@@ -1627,11 +2134,12 @@ public class TermuxAiHubActivity extends Activity {
             mPrefs.setOpenAiBaseUrl(oaiUrl.getText().toString());
             mPrefs.setOpenAiApiKey(oaiKey.getText().toString());
             mPrefs.setOpenAiModel(oaiModel.getText().toString());
+            mPrefs.setVoiceTtsEnabled(voiceTtsCheck.isChecked());
+            mPrefs.setVoiceAutoRunEnabled(voiceAutoRunCheck.isChecked());
             mPrefs.setOpenHudOnStart(openHudCheck.isChecked());
             mPrefs.setShowAiBar(showBarCheck.isChecked());
             mPrefs.setConfirmDanger(confirmDanger.isChecked());
-            mPrefs.setAiMode(TermuxAiPreferences.MODE_AUTO);
-            toast("Configuration saved!");
+            toast("Configuration saved! Mode: " + mPrefs.getAiMode().toUpperCase(Locale.ROOT));
         });
         sCard.addView(saveBtn);
         body.addView(sCard);

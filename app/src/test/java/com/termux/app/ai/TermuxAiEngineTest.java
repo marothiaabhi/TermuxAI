@@ -178,4 +178,61 @@ public class TermuxAiEngineTest {
         assertEquals(768, TermuxAiData.computeSafeQemuRamMb(2048));
         assertEquals(1, TermuxAiData.computeSafeQemuSmp(2));
     }
+
+    @Test
+    public void testVoiceHelpersAndSafetyGate() {
+        assertEquals("python install karo", TermuxAiEngine.normalizeVoiceCommand("Hey Termux python install karo"));
+        assertEquals("battery status", TermuxAiEngine.normalizeVoiceCommand("ok gemini battery status"));
+        assertEquals("speed test", TermuxAiEngine.normalizeVoiceCommand("jarvis speed test"));
+        assertEquals("ls", TermuxAiEngine.normalizeVoiceCommand("ls"));
+
+        String spoken = TermuxAiEngine.cleanSpeechText("Yeh command run karo:\n```bash\npkg install -y python\n```\nVisit https://example.com/docs");
+        assertFalse(spoken.contains("pkg install"));
+        assertFalse(spoken.contains("https://"));
+        assertTrue(spoken.contains("link"));
+
+        // Safe single command allowed ONLY when enabled
+        List<AiCommandSuggestion> singleSafe = java.util.Collections.singletonList(
+            new AiCommandSuggestion("Battery", "termux-battery-status"));
+        assertTrue(TermuxAiEngine.shouldAutoRunVoiceCommand(true, singleSafe));
+        assertFalse(TermuxAiEngine.shouldAutoRunVoiceCommand(false, singleSafe));
+
+        // Multiple commands must never auto-run
+        List<AiCommandSuggestion> multi = java.util.Arrays.asList(
+            new AiCommandSuggestion("A", "echo a"),
+            new AiCommandSuggestion("B", "echo b"));
+        assertFalse(TermuxAiEngine.shouldAutoRunVoiceCommand(true, multi));
+
+        // Dangerous command must NEVER auto-run even when enabled
+        List<AiCommandSuggestion> danger = java.util.Collections.singletonList(
+            new AiCommandSuggestion("Wipe", "rm -rf /"));
+        assertFalse(TermuxAiEngine.shouldAutoRunVoiceCommand(true, danger));
+    }
+
+    @Test
+    public void testProviderDetectionAndLocalEndpoints() {
+        assertTrue(TermuxAiEngine.isLocalEndpoint("http://127.0.0.1:11434/v1"));
+        assertTrue(TermuxAiEngine.isLocalEndpoint("http://localhost:1234/v1"));
+        assertTrue(TermuxAiEngine.isLocalEndpoint("http://192.168.1.50:11434/v1"));
+        assertTrue(TermuxAiEngine.isLocalEndpoint("http://172.16.0.5:11434/v1"));
+        assertFalse(TermuxAiEngine.isLocalEndpoint("http://172.15.0.5:11434/v1"));
+        assertFalse(TermuxAiEngine.isLocalEndpoint("https://api.groq.com/openai/v1"));
+
+        assertEquals("Groq AI", TermuxAiEngine.inferProviderTag("https://api.groq.com/openai/v1"));
+        assertEquals("OpenRouter AI", TermuxAiEngine.inferProviderTag("https://openrouter.ai/api/v1"));
+        assertEquals("Ollama Local", TermuxAiEngine.inferProviderTag("http://127.0.0.1:11434/v1"));
+        assertEquals("DeepSeek AI", TermuxAiEngine.inferProviderTag("https://api.deepseek.com/v1"));
+        assertEquals("Live AI", TermuxAiEngine.inferProviderTag("https://api.openai.com/v1"));
+    }
+
+    @Test
+    public void testVoiceFriendlyOfflineIntents() {
+        String dir = "/sdcard/Download/TermuxAI";
+        assertTrue(TermuxAiEngine.runOffline("hey termux battery status check karo", dir).commands.get(0).command.contains("battery"));
+        assertTrue(TermuxAiEngine.runOffline("wake lock on karo", dir).commands.get(0).command.contains("termux-wake-lock"));
+        assertTrue(TermuxAiEngine.runOffline("open ubuntu", dir).commands.get(0).command.contains("proot-distro login ubuntu"));
+        assertTrue(TermuxAiEngine.runOffline("start vnc desktop", dir).commands.get(0).command.contains("vncserver"));
+        assertTrue(TermuxAiEngine.runOffline("home backup banao", dir).commands.get(0).command.contains("termux_home_backup.tar.gz"));
+        assertTrue(TermuxAiEngine.runOffline("clear screen", dir).commands.get(0).command.equals("clear"));
+    }
 }

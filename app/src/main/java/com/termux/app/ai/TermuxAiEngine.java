@@ -33,8 +33,8 @@ public final class TermuxAiEngine {
     private static final Pattern PORT_PATTERN = Pattern.compile("\\b([1-9][0-9]{2,4})\\b");
 
     private static final String SYSTEM_PROMPT =
-        "You are Termux AI, an expert Android Termux terminal assistant. " +
-        "Reply concisely in the same language as the user (Hindi/Hinglish/English). " +
+        "You are Termux AI, a voice-enabled Android Termux terminal assistant. " +
+        "Reply concisely (1-3 short sentences, suitable for voice playback) in the same language as the user (Hindi/Hinglish/English). " +
         "Always provide exact, safe, copy-paste-ready Termux commands (using pkg, apt, bash, python, pip, yt-dlp, aria2c, curl, wget, git, etc. — never sudo unless discussing proot/root). " +
         "Wrap every runnable command or script inside ```bash ... ``` fenced code blocks so the app can show 1-tap Run buttons. " +
         "For downloads, save to /sdcard/Download/TermuxAI by default. " +
@@ -46,52 +46,144 @@ public final class TermuxAiEngine {
         void onResult(String text, List<AiCommandSuggestion> commands, String sourceTag);
     }
 
-    public static void ask(TermuxAiPreferences prefs, String prompt, Callback callback) {
+    public static void ask(TermuxAiPreferences prefs, String rawPrompt, Callback callback) {
+        final String prompt = normalizeVoiceCommand(rawPrompt);
         String mode = prefs.getAiMode();
         String geminiKey = prefs.getGeminiApiKey();
         String openaiKey = prefs.getOpenAiApiKey();
+        String openaiBaseUrl = prefs.getOpenAiBaseUrl();
+        String openaiModel = prefs.getOpenAiModel();
 
-        boolean useGemini = (TermuxAiPreferences.MODE_GEMINI.equals(mode) && !geminiKey.isEmpty())
-                || (TermuxAiPreferences.MODE_AUTO.equals(mode) && !geminiKey.isEmpty());
-        boolean useOpenAi = !useGemini && (
-                (TermuxAiPreferences.MODE_OPENAI.equals(mode) && !openaiKey.isEmpty())
-                || (TermuxAiPreferences.MODE_AUTO.equals(mode) && !openaiKey.isEmpty()));
-
-        if (TermuxAiPreferences.MODE_OFFLINE.equals(mode) || (!useGemini && !useOpenAi)) {
-            OfflineResult r = runOffline(prompt, prefs.getDownloadDir());
-            new Handler(Looper.getMainLooper()).post(() -> callback.onResult(r.text, r.commands, "Offline AI"));
+        if (TermuxAiPreferences.MODE_OFFLINE.equals(mode)) {
+            postOffline(prompt, prefs.getDownloadDir(), "Offline AI", callback);
             return;
+        }
+
+        final boolean useGemini;
+        final String targetBaseUrl;
+        final String targetModel;
+        final String targetKey;
+        final String sourceTag;
+
+        if (TermuxAiPreferences.MODE_GEMINI.equals(mode)) {
+            if (geminiKey.isEmpty()) {
+                postOffline(prompt, prefs.getDownloadDir(), "Offline AI (No Gemini Key)", callback);
+                return;
+            }
+            useGemini = true;
+            targetBaseUrl = "";
+            targetModel = prefs.getGeminiModel();
+            targetKey = geminiKey;
+            sourceTag = "Gemini AI";
+        } else if (TermuxAiPreferences.MODE_GROQ.equals(mode)) {
+            if (openaiKey.isEmpty()) {
+                postOffline(prompt, prefs.getDownloadDir(), "Offline AI (Add Groq Key)", callback);
+                return;
+            }
+            useGemini = false;
+            targetBaseUrl = openaiBaseUrl.toLowerCase(Locale.ROOT).contains("groq.com")
+                ? openaiBaseUrl : TermuxAiPreferences.GROQ_BASE_URL;
+            targetModel = openaiBaseUrl.toLowerCase(Locale.ROOT).contains("groq.com")
+                ? openaiModel : TermuxAiPreferences.GROQ_DEFAULT_MODEL;
+            targetKey = openaiKey;
+            sourceTag = "Groq AI";
+        } else if (TermuxAiPreferences.MODE_OPENROUTER.equals(mode)) {
+            if (openaiKey.isEmpty()) {
+                postOffline(prompt, prefs.getDownloadDir(), "Offline AI (Add OpenRouter Key)", callback);
+                return;
+            }
+            useGemini = false;
+            targetBaseUrl = openaiBaseUrl.toLowerCase(Locale.ROOT).contains("openrouter.ai")
+                ? openaiBaseUrl : TermuxAiPreferences.OPENROUTER_BASE_URL;
+            targetModel = openaiBaseUrl.toLowerCase(Locale.ROOT).contains("openrouter.ai")
+                ? openaiModel : TermuxAiPreferences.OPENROUTER_DEFAULT_MODEL;
+            targetKey = openaiKey;
+            sourceTag = "OpenRouter AI";
+        } else if (TermuxAiPreferences.MODE_OLLAMA.equals(mode)) {
+            useGemini = false;
+            targetBaseUrl = isLocalEndpoint(openaiBaseUrl)
+                ? openaiBaseUrl : TermuxAiPreferences.OLLAMA_BASE_URL;
+            targetModel = isLocalEndpoint(openaiBaseUrl)
+                ? openaiModel : TermuxAiPreferences.OLLAMA_DEFAULT_MODEL;
+            targetKey = openaiKey;
+            sourceTag = "Ollama Local";
+        } else if (TermuxAiPreferences.MODE_OPENAI.equals(mode)) {
+            if (openaiKey.isEmpty() && !isLocalEndpoint(openaiBaseUrl)) {
+                postOffline(prompt, prefs.getDownloadDir(), "Offline AI (No API Key)", callback);
+                return;
+            }
+            useGemini = false;
+            targetBaseUrl = openaiBaseUrl;
+            targetModel = openaiModel;
+            targetKey = openaiKey;
+            sourceTag = inferProviderTag(openaiBaseUrl);
+        } else {
+            // MODE_AUTO: Prefer Gemini if configured, else configured OpenAI-compatible/local endpoint, else Offline
+            if (!geminiKey.isEmpty()) {
+                useGemini = true;
+                targetBaseUrl = "";
+                targetModel = prefs.getGeminiModel();
+                targetKey = geminiKey;
+                sourceTag = "Gemini AI";
+            } else if (!openaiKey.isEmpty() || isLocalEndpoint(openaiBaseUrl)) {
+                useGemini = false;
+                targetBaseUrl = openaiBaseUrl;
+                targetModel = openaiModel;
+                targetKey = openaiKey;
+                sourceTag = inferProviderTag(openaiBaseUrl);
+            } else {
+                postOffline(prompt, prefs.getDownloadDir(), "Offline AI", callback);
+                return;
+            }
         }
 
         new Thread(() -> {
             try {
-                String reply;
-                String tag;
-                if (useGemini) {
-                    reply = callGemini(prefs, prompt);
-                    tag = "Gemini AI";
-                } else {
-                    reply = callOpenAi(prefs, prompt);
-                    tag = "Live AI";
-                }
+                String reply = useGemini
+                    ? callGemini(targetModel, targetKey, prompt)
+                    : callOpenAiCompatible(targetBaseUrl, targetModel, targetKey, prompt);
                 List<AiCommandSuggestion> cmds = extractCodeBlocks(reply);
                 String cleanText = stripCodeBlocks(reply);
                 if (cleanText.isEmpty()) cleanText = "Yeh Termux command run karo:";
                 final String finalText = cleanText;
-                final String finalTag = tag;
-                new Handler(Looper.getMainLooper()).post(() -> callback.onResult(finalText, cmds, finalTag));
+                new Handler(Looper.getMainLooper()).post(() -> callback.onResult(finalText, cmds, sourceTag));
             } catch (Exception e) {
                 OfflineResult fallback = runOffline(prompt, prefs.getDownloadDir());
-                String msg = "⚠ Live AI error (" + safeMsg(e) + "). Offline AI se jawab:\n\n" + fallback.text;
+                String msg = "⚠ " + sourceTag + " error (" + safeMsg(e) + "). Offline AI se jawab:\n\n" + fallback.text;
                 new Handler(Looper.getMainLooper()).post(() -> callback.onResult(msg, fallback.commands, "Offline Fallback"));
             }
         }).start();
     }
 
-    private static String callGemini(TermuxAiPreferences prefs, String prompt) throws Exception {
-        String model = prefs.getGeminiModel();
+    private static void postOffline(String prompt, String downloadDir, String tag, Callback callback) {
+        OfflineResult r = runOffline(prompt, downloadDir);
+        new Handler(Looper.getMainLooper()).post(() -> callback.onResult(r.text, r.commands, tag));
+    }
+
+    public static String inferProviderTag(String baseUrl) {
+        if (baseUrl == null) return "Live AI";
+        String lower = baseUrl.toLowerCase(Locale.ROOT);
+        if (lower.contains("groq.com")) return "Groq AI";
+        if (lower.contains("openrouter.ai")) return "OpenRouter AI";
+        if (lower.contains("deepseek.com")) return "DeepSeek AI";
+        if (lower.contains("mistral.ai")) return "Mistral AI";
+        if (isLocalEndpoint(lower)) return "Ollama Local";
+        return "Live AI";
+    }
+
+    public static boolean isLocalEndpoint(String baseUrl) {
+        if (baseUrl == null) return false;
+        String lower = baseUrl.trim().toLowerCase(Locale.ROOT);
+        return lower.startsWith("http://127.0.0.1")
+            || lower.startsWith("http://localhost")
+            || lower.startsWith("http://10.")
+            || lower.startsWith("http://192.168.")
+            || lower.matches("^http://172\\.(1[6-9]|2[0-9]|3[0-1])\\..*");
+    }
+
+    private static String callGemini(String model, String apiKey, String prompt) throws Exception {
         String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + model
-                + ":generateContent?key=" + prefs.getGeminiApiKey();
+                + ":generateContent?key=" + apiKey;
 
         JSONObject body = new JSONObject();
         JSONObject sysParts = new JSONObject();
@@ -103,7 +195,7 @@ public final class TermuxAiEngine {
         JSONObject content = new JSONObject().put("role", "user").put("parts", new JSONArray().put(userParts));
         body.put("contents", new JSONArray().put(content));
 
-        String raw = httpPostJson(endpoint, body.toString(), null);
+        String raw = httpPostJson(endpoint, body.toString(), null, false);
         JSONObject res = new JSONObject(raw);
         JSONArray candidates = res.optJSONArray("candidates");
         if (candidates == null || candidates.length() == 0) {
@@ -116,19 +208,21 @@ public final class TermuxAiEngine {
         return part.getString("text").trim();
     }
 
-    private static String callOpenAi(TermuxAiPreferences prefs, String prompt) throws Exception {
-        String baseUrl = prefs.getOpenAiBaseUrl();
-        while (baseUrl.endsWith("/")) baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
-        String endpoint = baseUrl + "/chat/completions";
+    private static String callOpenAiCompatible(String baseUrl, String model, String apiKey, String prompt) throws Exception {
+        String cleaned = baseUrl == null ? "" : baseUrl.trim();
+        while (cleaned.endsWith("/")) cleaned = cleaned.substring(0, cleaned.length() - 1);
+        String endpoint = cleaned + "/chat/completions";
 
         JSONObject body = new JSONObject();
-        body.put("model", prefs.getOpenAiModel());
+        body.put("model", model);
         JSONArray msgs = new JSONArray();
         msgs.put(new JSONObject().put("role", "system").put("content", SYSTEM_PROMPT));
         msgs.put(new JSONObject().put("role", "user").put("content", prompt));
         body.put("messages", msgs);
 
-        String raw = httpPostJson(endpoint, body.toString(), "Bearer " + prefs.getOpenAiApiKey());
+        String auth = (apiKey == null || apiKey.trim().isEmpty()) ? null : ("Bearer " + apiKey.trim());
+        boolean isOpenRouter = cleaned.toLowerCase(Locale.ROOT).contains("openrouter.ai");
+        String raw = httpPostJson(endpoint, body.toString(), auth, isOpenRouter);
         JSONObject res = new JSONObject(raw);
         return res.getJSONArray("choices")
                 .getJSONObject(0)
@@ -137,7 +231,7 @@ public final class TermuxAiEngine {
                 .trim();
     }
 
-    private static String httpPostJson(String endpoint, String jsonBody, String authHeader) throws Exception {
+    private static String httpPostJson(String endpoint, String jsonBody, String authHeader, boolean isOpenRouter) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
         try {
             conn.setRequestMethod("POST");
@@ -147,6 +241,10 @@ public final class TermuxAiEngine {
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
             if (authHeader != null && !authHeader.isEmpty()) {
                 conn.setRequestProperty("Authorization", authHeader);
+            }
+            if (isOpenRouter) {
+                conn.setRequestProperty("HTTP-Referer", "https://github.com/marothiaabhi/TermuxAI");
+                conn.setRequestProperty("X-Title", "Termux AI");
             }
 
             byte[] payload = jsonBody.getBytes(StandardCharsets.UTF_8);
@@ -177,6 +275,45 @@ public final class TermuxAiEngine {
     private static String safeMsg(Exception e) {
         String m = e.getMessage();
         return (m == null || m.isEmpty()) ? e.getClass().getSimpleName() : m;
+    }
+
+    public static String normalizeVoiceCommand(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim();
+        String lower = s.toLowerCase(Locale.ROOT);
+        String[] wakePrefixes = {
+            "hey termux ", "ok termux ", "hello termux ", "termux ",
+            "hey jarvis ", "ok jarvis ", "jarvis ",
+            "hey gemini ", "ok gemini ", "gemini ",
+            "sun bhai ", "bhai "
+        };
+        for (String prefix : wakePrefixes) {
+            if (lower.startsWith(prefix) && s.length() > prefix.length()) {
+                return s.substring(prefix.length()).trim();
+            }
+        }
+        return s;
+    }
+
+    public static String cleanSpeechText(String text) {
+        if (text == null) return "";
+        String s = CODE_BLOCK_PATTERN.matcher(text).replaceAll(" ");
+        s = URL_PATTERN.matcher(s).replaceAll(" link ");
+        s = s.replaceAll("[`*_#>•⚠┌─└│├]+", " ");
+        s = s.replaceAll("\\s+", " ").trim();
+        if (s.length() > 240) {
+            s = s.substring(0, 240);
+            int lastSpace = s.lastIndexOf(' ');
+            if (lastSpace > 120) s = s.substring(0, lastSpace);
+        }
+        return s;
+    }
+
+    public static boolean shouldAutoRunVoiceCommand(boolean voiceAutoRunEnabled, List<AiCommandSuggestion> commands) {
+        if (!voiceAutoRunEnabled || commands == null || commands.size() != 1) return false;
+        AiCommandSuggestion only = commands.get(0);
+        return only != null && only.command != null && !only.command.trim().isEmpty()
+            && !isDangerousCommand(only.command);
     }
 
     public static List<AiCommandSuggestion> extractCodeBlocks(String markdown) {
@@ -232,7 +369,7 @@ public final class TermuxAiEngine {
     }
 
     public static OfflineResult runOffline(String rawPrompt, String downloadDir) {
-        String prompt = rawPrompt == null ? "" : rawPrompt.trim();
+        String prompt = normalizeVoiceCommand(rawPrompt);
         String p = prompt.toLowerCase(Locale.ROOT);
         List<AiCommandSuggestion> cmds = new ArrayList<>();
 
@@ -370,7 +507,7 @@ public final class TermuxAiEngine {
             cmds.add(new AiCommandSuggestion("Internet Speed Test", "(command -v speedtest-cli >/dev/null || (pkg install -y python && pip install speedtest-cli)) && speedtest-cli"));
             return new OfflineResult("Internet download/upload speed check karne ki command:", cmds);
         }
-        if (containsAny(p, "ip", "wifi", "ping", "dns", "net")) {
+        if (hasAnyWord(p, "ip", "wifi", "ping", "dns", "net", "network")) {
             cmds.add(new AiCommandSuggestion("Check IP & Ping", "echo 'Public IP:' && curl -s https://ifconfig.me && echo '' && ifconfig 2>/dev/null || ip addr && ping -c 3 8.8.8.8"));
             return new OfflineResult("Apna public IP, local Wi-Fi IP aur ping latency check karo:", cmds);
         }
@@ -384,13 +521,17 @@ public final class TermuxAiEngine {
             return new OfflineResult("Apne khud ke device (127.0.0.1) ke open ports check karne ki command:", cmds);
         }
 
-        // 9) Files / Zip / Disk / RAM / Clean
-        if (containsAny(p, "zip", "unzip", "tar", "rar", "7z", "extract", "compress", "जिप")) {
+        // 9) Files / Zip / Clear / Disk / RAM / Clean
+        if (containsAny(p, "clear screen", "saaf screen", "clear terminal")) {
+            cmds.add(new AiCommandSuggestion("Clear Terminal", "clear"));
+            return new OfflineResult("Terminal screen clear karne ki command ready hai.", cmds);
+        }
+        if (hasAnyWord(p, "zip", "unzip", "tar", "rar", "7z", "extract", "compress") || p.contains("जिप")) {
             cmds.add(new AiCommandSuggestion("Install Archive Tools", "pkg install -y zip unzip tar gzip bzip2 xz-utils p7zip"));
             cmds.add(new AiCommandSuggestion("Unzip Example", "unzip file.zip"));
             return new OfflineResult("Saare archive tools (zip/unzip/tar/7z) install karne ki command:", cmds);
         }
-        if (containsAny(p, "space", "size", "disk", "full", "storage check", "ram", "memory", "clean", "saaf", "साफ")) {
+        if (hasAnyWord(p, "space", "size", "disk", "full", "ram", "memory", "clean", "saaf") || containsAny(p, "storage check", "साफ")) {
             cmds.add(new AiCommandSuggestion("Check Disk & RAM", "df -h && echo '---' && free -h 2>/dev/null; echo '--- BIG FOLDERS ---'; du -sh ~/* /sdcard/Download/* 2>/dev/null | sort -hr | head -n 12"));
             cmds.add(new AiCommandSuggestion("Clean Cache", "apt autoremove -y && apt clean && echo 'Cache cleaned!'"));
             return new OfflineResult("Phone storage aur RAM usage dekhne + cache clean karne ke commands:", cmds);
@@ -410,6 +551,41 @@ public final class TermuxAiEngine {
             return new OfflineResult("Cool Linux terminal banner aur Matrix rain effect:", cmds);
         }
 
+        // 11b) Voice-friendly quick system intents (battery, wake lock, Linux distros, VNC, backup, files)
+        if (containsAny(p, "battery", "charge", "बैटरी")) {
+            cmds.add(new AiCommandSuggestion("Battery Status", "termux-battery-status 2>/dev/null || dumpsys battery 2>/dev/null | head -n 15 || echo 'Install Termux:API for full battery JSON'"));
+            return new OfflineResult("Phone battery status check karne ke liye command ready hai.", cmds);
+        }
+        if (containsAny(p, "wake lock", "wakelock", "keep awake", "background")) {
+            cmds.add(new AiCommandSuggestion("Enable Wake Lock", "termux-wake-lock && echo 'Wake Lock Active!'"));
+            return new OfflineResult("Background me Termux ko sleep hone se rokne ke liye wake lock enable karo.", cmds);
+        }
+        if (containsAny(p, "ubuntu", "उबंटू")) {
+            cmds.add(new AiCommandSuggestion("Start Ubuntu PRoot", "(command -v proot-distro >/dev/null || pkg install -y proot-distro) && (proot-distro login ubuntu || (proot-distro install ubuntu && proot-distro login ubuntu))"));
+            return new OfflineResult("Ubuntu Linux environment start karne ke liye command ready hai.", cmds);
+        }
+        if (containsAny(p, "debian", "alpine", "fedora", "arch linux")) {
+            String d = p.contains("debian") ? "debian" : p.contains("alpine") ? "alpine" : p.contains("fedora") ? "fedora" : "archlinux";
+            cmds.add(new AiCommandSuggestion("Start " + d, "(command -v proot-distro >/dev/null || pkg install -y proot-distro) && (proot-distro login " + d + " || (proot-distro install " + d + " && proot-distro login " + d + "))"));
+            return new OfflineResult(d + " Linux container launch karne ke liye command ready hai.", cmds);
+        }
+        if (containsAny(p, "xfce", "desktop", "gui", "vnc")) {
+            cmds.add(new AiCommandSuggestion("Start XFCE4 VNC", "pkg install -y x11-repo && pkg install -y xfce4 tigervnc && vncserver -localhost :1"));
+            return new OfflineResult("XFCE4 Linux desktop VNC server start karne ke liye command ready hai.", cmds);
+        }
+        if (containsAny(p, "backup", "बैकअप")) {
+            cmds.add(new AiCommandSuggestion("Backup Home Folder", "mkdir -p /sdcard/Download/TermuxAI && tar -czf /sdcard/Download/TermuxAI/termux_home_backup.tar.gz -C ~ . && ls -lh /sdcard/Download/TermuxAI/termux_home_backup.tar.gz"));
+            return new OfflineResult("Home folder ka tar.gz backup banane ke liye command ready hai.", cmds);
+        }
+        if (containsAny(p, "list files", "show files", "folder", "files dikhao", "फाइल दिखाओ")) {
+            cmds.add(new AiCommandSuggestion("List Files", "ls -la && echo '--- DOWNLOADS ---' && ls -lh /sdcard/Download/TermuxAI 2>/dev/null || true"));
+            return new OfflineResult("Current folder aur TermuxAI downloads list karne ki command ready hai.", cmds);
+        }
+        if (containsAny(p, "date", "time", "uptime", "तारीख", "समय")) {
+            cmds.add(new AiCommandSuggestion("Date & Uptime", "date && uptime && uname -srm"));
+            return new OfflineResult("System date, time aur uptime check karne ki command ready hai.", cmds);
+        }
+
         // 12) Generic "install X" extraction
         Matcher installMatcher = Pattern.compile("(?:install|instol|इंस्टॉल)\\s+([a-z0-9_+.-]+)").matcher(p);
         if (installMatcher.find()) {
@@ -427,8 +603,8 @@ public final class TermuxAiEngine {
         cmds.add(new AiCommandSuggestion("Device Info", "uname -a && df -h && free -h 2>/dev/null || true"));
         return new OfflineResult(
             "Offline AI me yeh query direct match nahi hui.\n" +
-            "• Koi bhi download link (URL) yahan paste karo — main automatic command bana dunga!\n" +
-            "• Ya phir Custom/Settings tab me free Gemini API Key add karke FULL Live AI unlock karo!\n" +
+            "• Koi bhi download link (URL) paste ya bolo — command automatic ban jayegi!\n" +
+            "• System tab me free Gemini, Groq, OpenRouter ya Local Ollama connect karke FULL Live Voice AI unlock karo!\n" +
             "• Tab tak niche quick commands try karo:",
             cmds
         );
@@ -437,6 +613,15 @@ public final class TermuxAiEngine {
     private static boolean containsAny(String haystack, String... needles) {
         for (String n : needles) {
             if (haystack.contains(n)) return true;
+        }
+        return false;
+    }
+
+    private static boolean hasAnyWord(String haystack, String... words) {
+        for (String w : words) {
+            if (Pattern.compile("(^|[^a-z0-9])" + Pattern.quote(w) + "([^a-z0-9]|$)").matcher(haystack).find()) {
+                return true;
+            }
         }
         return false;
     }

@@ -607,6 +607,7 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
         applyAiChipStyle(findViewById(R.id.ai_bar_download), "#161D1F", "#1D2426");
         applyAiChipStyle(findViewById(R.id.ai_bar_commands), "#161D1F", "#1D2426");
         applyAiChipStyle(findViewById(R.id.ai_bar_chat), "#161D1F", "#1D2426");
+        applyAiChipStyle(findViewById(R.id.ai_bar_mic), "#0F2329", "#00F0FF");
         applyAiChipStyle(findViewById(R.id.ai_bar_fix), "#161D1F", "#6B5A2E");
         applyAiChipStyle(findViewById(R.id.ai_bar_storage), "#161D1F", "#1D2426");
 
@@ -624,6 +625,9 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
 
         View chatBtn = findViewById(R.id.ai_bar_chat);
         if (chatBtn != null) chatBtn.setOnClickListener(v -> openAiHub(TermuxAiHubActivity.TAB_AI, null));
+
+        View micBtn = findViewById(R.id.ai_bar_mic);
+        if (micBtn != null) micBtn.setOnClickListener(v -> openAiHub(TermuxAiHubActivity.TAB_AI, null, true));
 
         View fixBtn = findViewById(R.id.ai_bar_fix);
         if (fixBtn != null) fixBtn.setOnClickListener(v -> {
@@ -681,10 +685,17 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
     }
 
     private void openAiHub(int tab, @Nullable String prefillPrompt) {
+        openAiHub(tab, prefillPrompt, false);
+    }
+
+    private void openAiHub(int tab, @Nullable String prefillPrompt, boolean autoListen) {
         Intent intent = new Intent(this, TermuxAiHubActivity.class);
         intent.putExtra(TermuxAiHubActivity.EXTRA_INITIAL_TAB, tab);
         if (prefillPrompt != null && !prefillPrompt.isEmpty()) {
             intent.putExtra(TermuxAiHubActivity.EXTRA_PREFILL_PROMPT, prefillPrompt);
+        }
+        if (autoListen) {
+            intent.putExtra(TermuxAiHubActivity.EXTRA_AUTO_LISTEN, true);
         }
         startActivity(intent);
     }

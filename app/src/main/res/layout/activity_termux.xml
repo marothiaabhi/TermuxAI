@@ -103,6 +103,20 @@
                     android:textStyle="bold" />
 
                 <TextView
+                    android:id="@+id/ai_bar_mic"
+                    android:layout_width="wrap_content"
+                    android:layout_height="26dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="#161D1F"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:paddingHorizontal="9dp"
+                    android:text="MIC"
+                    android:textColor="#00F0FF"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+
+                <TextView
                     android:id="@+id/ai_bar_fix"
                     android:layout_width="wrap_content"
                     android:layout_height="26dp"
