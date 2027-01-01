@@ -1,5 +1,9 @@
 # ⚡ Abimux AI v3.2 — Tactical Field HUD & Voice AI (`com.termux` v0.118.3-ai.5)
 
+[![Abimux AI Build & Test](https://github.com/marothiaabhi/TermuxAI/actions/workflows/termux_ai_ci.yml/badge.svg)](https://github.com/marothiaabhi/TermuxAI/actions/workflows/termux_ai_ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/marothiaabhi/TermuxAI?label=APK%20Release)](https://github.com/marothiaabhi/TermuxAI/releases/latest)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE.md)
+
 **Lightweight real Linux terminal bundled inside a single Android APK** — featuring a **Kalidroid-inspired Tactical Field HUD (`A_ AbimuxAI HUD`)**, a **Voice Assistant (Hindi/English STT + TTS + safe 3s auto-run)**, **multi-provider AI alternatives to Gemini** (Groq, OpenRouter, Ollama Local, OpenAI-compatible, Offline Bilingual), and an **Android 16 / Realme 15T VM Engine Optimizer**.
 
 > Powered by [termux/termux-app](https://github.com/termux/termux-app) (`v0.118.3`, GPLv3). Keeps `applicationId = "com.termux"` and `targetSdkVersion = 28` so all official Termux bootstrap binaries run natively on Android 7–16+.
@@ -81,6 +85,12 @@ Inside **`HUD` → Android 16 / Realme VM Engine Tuner**:
 gradle :app:downloadBootstraps
 TERMUX_APK_VERSION_TAG=v3.2.0-ai gradle :app:assembleDebug :app:testDebugUnitTest --tests "com.termux.app.ai.TermuxAiEngineTest"
 ```
+
+## Contributing & Security
+
+Contributions, bug reports, and feature ideas are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a Pull Request. All changes to `main` are reviewed and approved by the maintainer before merging.
+
+For responsible vulnerability disclosure and release signing-key notes, see [SECURITY.md](SECURITY.md).
 
 ## ⚖️ License
 
