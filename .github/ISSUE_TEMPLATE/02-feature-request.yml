@@ -1,19 +1,15 @@
 name: "Feature request"
-description: "Suggest a new feature for Termux application"
+description: "Suggest a new feature for Abimux AI (TermuxAI)"
 title: "[Feature]: "
-labels: ["feature request"]
+labels: ["enhancement"]
 body:
   - type: textarea
     attributes:
       label: Feature description
-      description: Describe the feature and why you want it.
+      description: Describe the feature and how it improves Abimux AI (HUD, Voice AI, Services, Netstack, or Scripts).
     validations:
       required: true
   - type: textarea
     attributes:
       label: Additional information
-      description: |
-        Does another app/terminal emulator have this feature?
-        Provide links to more background information.
-    validations:
-      required: true
+      description: Share examples, screenshots, or reference links if available.
